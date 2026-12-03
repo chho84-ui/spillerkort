@@ -1163,7 +1163,8 @@ function visTurnering(t) {
   if (klasseId) tittel = '<a class="sk-tur-lenke" href="https://badmintonportalen.no/NBF/Turnering/VisInfo/#' + klasseId + '"'
     + ' target="_blank" rel="noopener" title="Åpne turneringen på badmintonportalen">' + tittel + ' <span class="sk-tur-lenke-ikon">↗</span></a>';
   // Datoblokk: «21–22» over «NOV»
-  var datoDager = t.dager ? t.dager.replace(/\.\s*$/, '').replace(/\.?\s*-\s*/, '–').replace(/\./g, '') : (_dp[0] || '');
+  // Portalen bruker U+2011 (ikke-brytende bindestrek) i «21.‑22.», så hele bindestrek-spekteret tas med.
+  var datoDager = t.dager ? t.dager.replace(/\.\s*$/, '').replace(/\.?\s*[-\u2010-\u2015\u2212]\s*/, '–').replace(/\./g, '') : (_dp[0] || '');
   var datoMnd = _dp[1] ? _mnd[parseInt(_dp[1]) - 1] || '' : '';
   var statusHtml;
   if (t.isPast) statusHtml = '<span class="sk-tur-pill">Ferdig</span>';
@@ -1345,6 +1346,10 @@ function visTurnering(t) {
         var rag = (t.registreringer[ri2].ageGroup || '').toUpperCase();
         var fullKey = rdc + '|' + rag;
         if (!(fullKey in discToRegIdx)) discToRegIdx[fullKey] = ri2;
+        // Hele klassenavnet («DS|U15 A»): cup2000 oppgir klassen slik, og samme gren kan være
+        // påmeldt i to klasser (U15 A og U17 A) – da må kampene skilles på klassen, ikke bare grenen.
+        var klasseKey = rdc + '|' + String(t.registreringer[ri2].klasse || '').toUpperCase();
+        if (t.registreringer[ri2].klasse && !(klasseKey in discToRegIdx)) discToRegIdx[klasseKey] = ri2;
         // Fallback: bare disc-kode (for kamper uten ageGroup)
         if (!(rdc in discToRegIdx)) discToRegIdx[rdc] = ri2;
       }
@@ -1362,8 +1367,11 @@ function visTurnering(t) {
       // Render inn i riktig reg-slot (eller pastKl for avsluttede turneringer)
       Object.keys(discGroups).forEach(function(groupKey) {
         var dc = groupKey.split('|')[0];
-        // Prøv eksakt match (disc+ageGroup), fall tilbake til bare disc
-        var regIdx = (groupKey in discToRegIdx) ? discToRegIdx[groupKey] : discToRegIdx[dc];
+        // Prøv eksakt match (gren + klasse «U15 A»), så gren + aldersgruppe («U15»), så bare grenen
+        var _alder = ((groupKey.split('|')[1] || '').match(/U\d+|SENIOR|SEN|JUNIOR/) || [''])[0];
+        var regIdx = (groupKey in discToRegIdx) ? discToRegIdx[groupKey]
+          : (_alder && (dc + '|' + _alder) in discToRegIdx) ? discToRegIdx[dc + '|' + _alder]
+          : discToRegIdx[dc];
         // Fallback for sammenslåtte doubles-klasser (f.eks. HD-klasse inkluderer DD/MD-spillere):
         // Arrangøren kan slå sammen HD+DD til én "Herredouble"-klasse på cup2000, mens spilleren
         // er påmeldt "Damedouble" på badmintonportalen. Da prøver vi andre doubles-varianter.

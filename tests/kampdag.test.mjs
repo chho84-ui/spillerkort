@@ -1,0 +1,192 @@
+// Kampdag-testene: søker opp spilleren i verden.mjs på ulike tidspunkter gjennom helgen og sjekker
+// det brukeren ser. Kjør med `npm test`.
+import { describe, it, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { aapneApp, sok, lesKort, lukkNettleser } from './hjelp.mjs';
+import { SPILLER, lagWorker } from './kampdag/verden.mjs';
+
+after(lukkNettleser);
+
+/**
+ * Åpner appen på et tidspunkt, søker opp spilleren og gir kortene. Feiler på JavaScript-feil i siden.
+ * Ved feil lagres et skjermbilde av hele siden i tests/skjermbilder/.
+ */
+async function kampdag(naa, fn) {
+  const app = await aapneApp({ naa, worker: lagWorker(naa) });
+  try {
+    await sok(app.page, SPILLER.navn, SPILLER.klubb);
+    const kort = await lesKort(app.page);
+    await fn({ ...app, kort });
+    assert.deepEqual(app.feil, [], 'JavaScript-feil i appen');
+  } catch (e) {
+    const navn = naa.replace(/[^0-9]/g, '') + '-' + Date.now();
+    await app.page.screenshot({ path: `tests/skjermbilder/${navn}.png`, fullPage: true }).catch(() => {});
+    e.message += `\n  (skjermbilde: tests/skjermbilder/${navn}.png)`;
+    throw e;
+  } finally {
+    await app.lukk();
+  }
+}
+
+const finn = (kort, tittel) => {
+  const k = kort.find((x) => x.tittel === tittel);
+  assert.ok(k, `fant ikke kortet «${tittel}». Kort: ${kort.map((x) => x.tittel || x.overskrift).join(', ')}`);
+  return k;
+};
+const gren = (kort, navn) => {
+  const g = kort.grener.find((x) => x.gren === navn);
+  assert.ok(g, `fant ikke grenen «${navn}» i ${kort.tittel}. Grener: ${kort.grener.map((x) => x.gren).join(', ')}`);
+  return g;
+};
+const kampnr = (g) => g.kamper.map((k) => k.kampnr);
+// Neste kamp markeres per turnering – her i Haugerud Cup (Vestlandsmesterskapet har sin egen).
+const neste = (kort, tittel = 'Haugerud Cup 2026') => finn(kort, tittel).grener.flatMap((g) => g.kamper.filter((k) => k.neste).map((k) => k.kampnr));
+const stedPaaDag = (g, dato) => g.steder.filter((s) => s.dato === dato).map((s) => s.sted);
+
+describe('Søkeresultatet', () => {
+  it('viser pågående, kommende og nylig spilte turneringer i riktig rekkefølge', () => kampdag('2026-11-21T10:00:00', ({ kort }) => {
+    assert.deepEqual(kort.map((k) => k.tittel || k.overskrift),
+      ['Haugerud Cup 2026', 'Vestlandsmesterskapet 2026', 'Nylig spilt', 'Bergen Open 2026']);
+  }));
+
+  it('tar ikke med turneringer uten påmelding eller som sluttet for mer enn 7 dager siden', () => kampdag('2026-11-21T10:00:00', ({ kort }) => {
+    const titler = kort.map((k) => k.tittel);
+    assert.ok(!titler.includes('Fana Cup'), 'Fana Cup (ikke påmeldt) skal ikke vises');
+    assert.ok(!titler.includes('Os Open'), 'Os Open (ferdig 1. nov) skal ikke vises');
+  }));
+});
+
+describe('Turneringskortene', () => {
+  it('pågående turnering: datoblokk, Pågår, arrangør og Live/Resultater/Program', () => kampdag('2026-11-21T10:00:00', ({ kort }) => {
+    const t = finn(kort, 'Haugerud Cup 2026');
+    assert.equal(t.dager, '21–22');
+    assert.equal(t.mnd, 'nov');
+    assert.equal(t.status, 'Pågår');
+    assert.equal(t.arrangor, 'Haugerud');
+    assert.deepEqual(t.knapper, ['Live', 'Resultater', 'Program']);
+  }));
+
+  it('kommende turnering: «Om 7 dager» og Program når programmet er publisert', () => kampdag('2026-11-21T10:00:00', ({ kort }) => {
+    const t = finn(kort, 'Vestlandsmesterskapet 2026');
+    assert.equal(t.dager, '28–29');
+    assert.equal(t.status, 'Om 7 dager');
+    assert.equal(t.arrangor, 'Sotra');
+    assert.deepEqual(t.knapper, ['Program']);
+  }));
+
+  it('ferdig turnering: Ferdig, Resultatliste og spillerens plassering', () => kampdag('2026-11-21T10:00:00', ({ kort }) => {
+    const t = finn(kort, 'Bergen Open 2026');
+    assert.equal(t.status, 'Ferdig');
+    assert.deepEqual(t.knapper, ['Resultatliste']);
+    assert.match(t.sluttresultat, /Damesingle.*#2/);
+  }));
+});
+
+describe('Klasser og endringer i klasser', () => {
+  it('hver kamp havner under riktig påmelding, også med samme gren i to klasser', () => kampdag('2026-11-21T10:00:00', ({ kort }) => {
+    const t = finn(kort, 'Haugerud Cup 2026');
+    assert.deepEqual(t.grener.map((g) => g.gren),
+      ['Damesingle U15 A', 'Damedouble U15 A', 'Mixeddouble U15 A', 'Damesingle U17 A']);
+    assert.deepEqual(kampnr(gren(t, 'Damesingle U15 A')), ['12', '34', '56', '80']);
+    assert.deepEqual(kampnr(gren(t, 'Damesingle U17 A')), ['61', '66']);
+  }));
+
+  it('sammenslått double (Herredouble i cup2000) havner under Damedouble', () => kampdag('2026-11-21T10:00:00', ({ kort }) => {
+    const t = finn(kort, 'Haugerud Cup 2026');
+    assert.deepEqual(kampnr(gren(t, 'Damedouble U15 A')), ['20', '40']);
+  }));
+
+  it('mixed flyttet til en annen klasse (U15 X) havner under Mixeddouble', () => kampdag('2026-11-21T10:00:00', ({ kort }) => {
+    const t = finn(kort, 'Haugerud Cup 2026');
+    assert.deepEqual(kampnr(gren(t, 'Mixeddouble U15 A')), ['50']);
+  }));
+
+  it('jenter i «Herresingle» havner under Damesingle, og kamper uten påmelding får egen gren', () => kampdag('2026-11-21T10:00:00', ({ kort }) => {
+    const t = finn(kort, 'Vestlandsmesterskapet 2026');
+    assert.deepEqual(kampnr(gren(t, 'Damesingle U17 B')), ['3']);
+    const ekstra = gren(t, 'Herredouble U17 B');
+    assert.equal(ekstra.makker, 'fra kampprogrammet');
+    assert.deepEqual(kampnr(ekstra), ['9']);
+  }));
+
+  it('kommende turnering markerer sin egen første kamp som neste', () => kampdag('2026-11-21T10:00:00', ({ kort }) => {
+    assert.deepEqual(neste(kort, 'Vestlandsmesterskapet 2026'), ['3']);
+  }));
+
+  it('resultater vises med seier og tap etter hvert som kampene er spilt', () => kampdag('2026-11-21T12:00:00', ({ kort }) => {
+    const t = finn(kort, 'Haugerud Cup 2026');
+    const ds = gren(t, 'Damesingle U15 A').kamper;
+    assert.equal(ds[0].res, '21-15 21-18');
+    assert.equal(ds[1].res, '18-21 21-19 15-21');
+    assert.equal(ds[2].res, '', 'kamp 56 er ikke spilt kl. 12');
+  }));
+});
+
+describe('Neste kamp gjennom dagen', () => {
+  it('kl. 12:30: kamp 40 (12:00) er forsinket og fortsatt neste', () => kampdag('2026-11-21T12:30:00', ({ kort }) => {
+    assert.deepEqual(neste(kort), ['40']);
+  }));
+
+  it('kl. 13:45: kamp 40 hoppes over når en senere kamp har resultat', () => kampdag('2026-11-21T13:45:00', ({ kort }) => {
+    assert.deepEqual(neste(kort), ['56']);
+  }));
+
+  it('kl. 14:20: kamp 56 (14:00) mangler resultat og blir stående som neste', () => kampdag('2026-11-21T14:20:00', ({ kort }) => {
+    assert.deepEqual(neste(kort), ['56']);
+  }));
+
+  it('kl. 14:55: kamp 56 har fått resultat, neste er 61 i U17', () => kampdag('2026-11-21T14:55:00', ({ kort }) => {
+    assert.deepEqual(neste(kort), ['61']);
+  }));
+
+  it('søndag 10:30: sluttspillkampen er neste', () => kampdag('2026-11-22T10:30:00', ({ kort }) => {
+    assert.deepEqual(neste(kort), ['80']);
+  }));
+
+  it('søndag 13:30: kamp uten resultat mer enn 3 timer etter start er ikke lenger neste', () => kampdag('2026-11-22T13:30:00', ({ kort }) => {
+    assert.deepEqual(neste(kort), []);
+  }));
+});
+
+describe('Spillested', () => {
+  it('lørdag: hver klasse får sin hall (U15 i Oppsal Arena, U17 i Haugerudhallen)', () => kampdag('2026-11-21T14:20:00', ({ kort }) => {
+    const t = finn(kort, 'Haugerud Cup 2026');
+    assert.equal(t.sted, '', 'to haller i dag – stedet står per klasse, ikke under banneret');
+    assert.deepEqual(stedPaaDag(gren(t, 'Damesingle U15 A'), '21-11'), ['Oppsal Arena']);
+    assert.deepEqual(stedPaaDag(gren(t, 'Damedouble U15 A'), '21-11'), ['Oppsal Arena']);
+    assert.deepEqual(stedPaaDag(gren(t, 'Mixeddouble U15 A'), '21-11'), ['Oppsal Arena']);
+    assert.deepEqual(stedPaaDag(gren(t, 'Damesingle U17 A'), '21-11'), ['Haugerudhallen']);
+  }));
+
+  it('lørdag: gårsdagens hall fra «Siste resultater» brukes ikke', () => kampdag('2026-11-21T14:20:00', ({ kort }) => {
+    assert.ok(!JSON.stringify(kort).includes('Gamlehallen'));
+  }));
+
+  it('søndag: alt er flyttet til Haugerudhallen – vises under banneret, lørdagens haller er borte', () => kampdag('2026-11-22T10:30:00', ({ kort }) => {
+    const t = finn(kort, 'Haugerud Cup 2026');
+    assert.equal(t.sted, 'Haugerudhallen');
+    assert.ok(!JSON.stringify(t).includes('Oppsal Arena'), 'Oppsal Arena skal ikke vises søndag');
+  }));
+});
+
+describe('Paneler', () => {
+  it('Program åpner på spillerens klasse', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
+    const valgt = async (tittel) => {
+      await page.locator('.sk-tur-kort', { hasText: tittel }).getByRole('button', { name: 'Program' }).click();
+      const velger = page.locator('#sk-prog-velger select');
+      await velger.waitFor();
+      const tekst = await velger.evaluate((s) => s.options[s.selectedIndex].text);
+      await page.evaluate(() => lukkProgram());
+      return tekst;
+    };
+    assert.equal(await valgt('Haugerud Cup 2026'), 'U15 A Damesingle');
+    assert.equal(await valgt('Vestlandsmesterskapet 2026'), 'U17 B Herresingle', 'sammenslått klasse: samme type (single)');
+  }));
+
+  it('Resultatliste åpner på spillerens klasse med spilleren uthevet', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
+    await page.locator('.sk-tur-kort', { hasText: 'Bergen Open 2026' }).getByRole('button', { name: 'Resultatliste' }).click();
+    const meg = page.locator('#sk-delt-innhold .sk-delt-rad-meg');
+    await meg.waitFor();
+    assert.match(await meg.textContent(), /2.*Emma Testesen.*80p/);
+  }));
+});

@@ -58,6 +58,24 @@ git push
 - **Logo:** ordmerket `goodmınton` (`.gm-merke`) med fjærball-SVG (`.gm-ball`) som prikk over i-en. Appikonene (`icon-*.png`, `apple-touch-icon.png`, `logo.png`) er den skrå fjærballen på `--bg`.
 - Ingen emoji i knapper. Trykkflater minst 44 px. Designlerret med komponentene: https://claude.ai/artifact/WsJf6upTXqt8wLGic4mqin
 
+## Tester (ALLTID kjør etter endringer i app.js / style.css / index.html)
+
+```bash
+npm install                      # første gang (Playwright)
+npx playwright install chromium  # første gang, lokalt
+npm test
+```
+
+- `tests/kampdag.test.mjs` simulerer en kampdag: falsk klokke i nettleseren og falsk worker (`tests/kampdag/verden.mjs`) –
+  ingen nettverkskall. Spilleren Emma Testesen søkes opp på ulike tidspunkter lørdag/søndag, og testene sjekker rekkefølgen
+  på turneringene, kortene (dato, status, knapper), hvilken påmelding hver kamp havner under (samme gren i to klasser,
+  sammenslåtte klasser, klasse flyttet, kamper uten påmelding), neste kamp med forsinkelser/W.O., spillested per klasse og
+  dag (hall flyttet søndag, gårsdagens hall ignoreres), og at Program/Resultatliste åpner på riktig klasse.
+- Nye situasjoner fra virkeligheten legges inn i `verden.mjs` (turnering, påmelding, kamp, spillested) med en test som beskriver forventet oppførsel.
+- `tests/hjelp.mjs`: `aapneApp({ naa, worker })`, `sok(page, navn, klubb)`, `lesKort(page)` (kortene som data).
+- Feilende test lagrer skjermbilde i `tests/skjermbilder/` (ignorert av git; lastes opp som artefakt i CI).
+- GitHub Actions (`.github/workflows/test.yml`) kjører testene ved hver push og PR, også deploy via GitHub API.
+
 ## Arkitektur – worker.js endepunkter
 
 | Path | Beskrivelse |
@@ -238,6 +256,7 @@ Kamp: `[kampnr, ?, "HH:MM DD-MM-YYYY", statusStr, discFull, 0, [sp1names...], [s
 - **Turnering delt på flere haller** – hver hall er en egen cup2000-turnering. ID-ene hentes fra klassenes cup2000-lenker hos badmintonportalen (`t.cup2000Ider`); navneoppslaget finner bare én
 - **Feil fra badmintonportalen er ikke «ingen påmeldinger»** – workeren svarer `{ error }` (HTTP 500) når portalen feiler, og `api()` kaster ikke. `finnTurneringer()` sjekker hundrevis av klasser samtidig, så enkelte kall kan feile. `hentAlleKlasser()`/`sjekkTurnering()` prøver derfor én gang til (`medNyttForsok`), og det som fortsatt feiler telles i `_turFeilet` og vises som «N turneringer kunne ikke sjekkes»
 - **`w=1` (køen) er paginert: 25 kamper per side** («Viser 26 til 52» på side 2). Workeren henter bare første side, med vilje: de 25 neste kampene holder for Live, og `merkSpillested()` faller tilbake på klasse/aldersklasse når kampnummeret ikke er med. Sideparameteren er ukjent (kan finnes med `/cup2000js?id=…&s=Viser|pager|paging`). `merkSpillested()` bruker bare dagens kamper – `lr=1` inneholder også gårsdagens resultater fra andre haller
+- **Kamper fordeles på påmelding via gren + klasse** – cup2000 oppgir klassen som «U15 A», portalens påmelding har `ageGroup` «U15» og `klasse` «U15 A». `visTurnering` slår opp `gren|klasse`, så `gren|aldersgruppe`, så bare grenen (og til slutt familien HS↔DS, HD↔DD↔MD). Uten klassen havnet U17-kampene under U15 når spilleren var påmeldt samme gren i begge (fanget av testene)
 - **Sammenslåtte klasser hos cup2000** – arrangøren kan slå sammen grener: Vestlandsmesterskapet 2026 spilte jentene i U11 i «Herresingle U11 A» (påmeldt Damesingle), Haugerud slo HD+DD sammen. Kamper fra `/cup2000` plasseres derfor under en påmelding i samme familie (HS↔DS, HD↔DD↔MD) når grenen ikke finnes, og `programStartKlasse()` faller tilbake på samme type (single/double) + alder. Kamper uten noen passende påmelding (lagt inn direkte i cup2000, f.eks. Jillian Chua i Herredouble U13 B uten double-påmelding) får egen gren via `lagEkstraGren()`, merket «fra kampprogrammet».
 - **Turnering delt på aldersklasser hos cup2000** (kan skje: f.eks. U11/U13 i en egen cup2000-turnering, uten lenke fra portalen). `finnCup2000IderPaaNavn()` gir *alle* cup2000-turneringer som passer navnet. `/cup2000` prøver de andre når spilleren ikke finnes i den første (via et internt kall med `_kandidat`), og `/cup2000program`/`/cup2000live` tar dem med sammen med ID-ene fra portalen (appen sender alltid `tournamentNavn`). Program merker «Hall N» bare når samme klassenavn finnes i flere turneringer. Klassenavn fra cup2000 dekodes (`&#197;pen` → `Åpen`)
 - **git push avvises** – GitHub har nye commits fra API-deploy; bruk alltid `git pull --rebase origin main` før push

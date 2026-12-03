@@ -5,5 +5,11 @@
   "description": "Cloudflare Worker proxy for goodminton.no",
   "dependencies": {
     "@block65/webcrypto-web-push": "^1.0.2"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  },
+  "scripts": {
+    "test": "node --test --test-reporter=spec \"tests/**/*.test.mjs\""
   }
 }

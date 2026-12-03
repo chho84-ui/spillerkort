@@ -1,0 +1,26 @@
+name: Test
+
+# Kjører kampdag-testene (tests/) ved hver push og pull request – også ved deploy via GitHub API.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - name: Skjermbilder fra feilende tester
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: skjermbilder
+          path: tests/skjermbilder/
+          if-no-files-found: ignore
