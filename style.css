@@ -225,7 +225,15 @@ a.sk-live-btn { display: inline-flex; align-items: center; justify-content: cent
 }
 .sk-live-btn.sk-stjerne-btn { color: var(--gul); font-size: 18px; line-height: 1; padding: 0 12px; min-width: 44px; }
 .sk-live-btn.sk-stjerne-btn.er-favoritt { background: rgba(255,198,107,.14); border-color: var(--gul); }
-.sk-rank-banner h3 { flex-basis: 90px; } /* «Ranking» er kort – la knappene få plass på smale skjermer */
+/* Toppen av søkeresultatet: navn og klubb, favorittstjernen på samme linje */
+.sk-spiller-hode { display: flex; align-items: flex-start; gap: 12px; margin: 4px 0 12px; }
+.sk-spiller-hode .sk-stjerne-btn { margin-top: -7px; } /* midt på navnelinja (30 px), ikke på navn + klubb */
+.sk-spiller-info { flex: 1; min-width: 0; }
+.sk-spiller-navn { font-family: var(--tittel); font-size: 26px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; margin: 0; overflow-wrap: anywhere; }
+.sk-spiller-klubb { font-size: 14px; color: var(--tekst2); margin-top: 3px; }
+.sk-siste-btn { width: 100%; display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 0 16px; margin-bottom: 18px; background: var(--flate); border: 1px solid var(--linje); border-radius: 12px; color: var(--tekst); font-size: 14px; font-weight: 600; cursor: pointer; }
+.sk-siste-btn span:last-child { color: var(--dempet); }
+.sk-siste-btn:active { background: var(--hevet); }
 .sk-fav-rad { display: flex; align-items: center; gap: 8px; padding: 14px 6px; border-bottom: 1px solid var(--linje); cursor: pointer; }
 .sk-fav-rad:hover { background: var(--hevet); }
 .sk-fav-navn { flex: 1; font-size: 15px; color: var(--tekst); }
