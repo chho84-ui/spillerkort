@@ -111,7 +111,26 @@ button, .sk-mot-link, .sk-chip, .ac-item, .sk-fav-rad, .sk-btn { touch-action: m
 .sk-live-btn { background: var(--hevet); border: 1px solid var(--kant); color: var(--tekst); border-radius: 12px; padding: 0 14px; min-height: 44px; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
 .sk-live-btn:active { background: var(--linje); }
 a.sk-live-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
-.sk-tur-banner-full h3 { flex-basis: 100%; }
+/* ── Turneringskort: banneret (sec) er kortets topp, div.sk-t rett etter er bunnen ── */
+.sk-tur-kort { background: var(--flate); border: 1px solid var(--linje); border-bottom: none; border-radius: 18px 18px 0 0; padding: 14px 14px 12px; margin-bottom: 0; }
+.sk-tur-kort:last-child { border-bottom: 1px solid var(--linje); border-radius: 18px; margin-bottom: 16px; }
+.sk-tur-kort + .sk-t { border-top: none; border-radius: 0 0 18px 18px; box-shadow: inset 0 1px 0 var(--linje); padding-top: 12px; margin-bottom: 16px; }
+.sk-tur-kort .sk-sek-banner { flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 0; }
+.sk-tur-kort .sk-varsle-mini { align-self: flex-start; }
+.sk-tur-hode { display: flex; gap: 12px; align-items: flex-start; }
+.sk-datoblokk { width: 58px; flex-shrink: 0; background: var(--hevet); border-radius: 12px; padding: 8px 2px 7px; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.sk-dato-dager { font-family: var(--tittel); font-size: 17px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; }
+.sk-dato-mnd { font-size: 10px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--dempet); }
+.sk-tur-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.sk-sek-banner .sk-tur-info h3 { flex: none; display: block; margin: 0; padding: 0; font-size: 18px; }
+.sk-tur-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; color: var(--tekst2); }
+.sk-tur-pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--tekst2); }
+.sk-tur-pill.pagar { color: var(--aksent); }
+.sk-tur-pill.pagar::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--aksent); }
+.sk-tur-arr::before { content: '·'; margin-right: 10px; color: var(--dempet); }
+.sk-banner-knapper:empty { display: none; }
+.sk-pin { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 2; }
+.sk-tur-kort .sk-tur-sted { margin: 10px 0 0 2px; color: var(--info); }
 .sk-banner-knapper { display: flex; gap: 8px; flex: 1 1 100%; }
 .sk-banner-knapper .sk-live-btn { flex: 1 1 0; min-width: 0; padding: 0 4px; text-align: center; font-size: clamp(12px, 3.5vw, 14px); }
 .sk-prog-tur { font-size: 13px; color: var(--dempet); margin: -6px 0 10px; }
