@@ -1146,7 +1146,7 @@ function lagEkstraGren(div, t, dc, klasse) {
 function visTurnering(t) {
   var res = document.getElementById('resultat');
   var sec = document.createElement('div');
-  sec.className = 'sk-sek';
+  sec.className = 'sk-sek sk-tur-kort';
   var _mnd = ['jan','feb','mar','apr','mai','jun','jul','aug','sep','okt','nov','des'];
   var _dp = (t.dato || '').split('.');
   var _turDato = t.dager ? t.dager.replace(/\.\s*$/, '') + '. ' + (_dp[1] ? _mnd[parseInt(_dp[1])-1] : '') + (_dp[2] ? ' ' + _dp[2] : '') : (t.dato || '');
@@ -1155,9 +1155,29 @@ function visTurnering(t) {
     + '<button class="sk-live-btn" onclick="visLive(\'' + escAttrJs(t.navn||'') + '\',\'resultater\',\'' + escAttrJs((t.cup2000Ider || []).join(',')) + '\')">Resultater</button>';
   // Turneringssiden hos badmintonportalen (info, invitasjon, klasser) for spillerens første klasse
   var klasseId = t.klasser && t.klasser[0] && String(t.klasser[0].id || '').replace(/\D/g, '');
-  var tittel = esc(_turDato) + ' \u2014 ' + esc(t.navn || 'Turnering');
+  // Portalen skriver «Arrangør: Navn» – arrangøren vises i statuslinja, navnet som tittel.
+  var _navnDeler = String(t.navn || 'Turnering').match(/^([^:]{1,40}):\s*(.+)$/);
+  var turTittel = _navnDeler ? _navnDeler[2] : (t.navn || 'Turnering');
+  var arrangor = _navnDeler ? _navnDeler[1] : '';
+  var tittel = esc(turTittel);
   if (klasseId) tittel = '<a class="sk-tur-lenke" href="https://badmintonportalen.no/NBF/Turnering/VisInfo/#' + klasseId + '"'
     + ' target="_blank" rel="noopener" title="Åpne turneringen på badmintonportalen">' + tittel + ' <span class="sk-tur-lenke-ikon">↗</span></a>';
+  // Datoblokk: «21–22» over «NOV»
+  var datoDager = t.dager ? t.dager.replace(/\.\s*$/, '').replace(/\.?\s*-\s*/, '–').replace(/\./g, '') : (_dp[0] || '');
+  var datoMnd = _dp[1] ? _mnd[parseInt(_dp[1]) - 1] || '' : '';
+  var statusHtml;
+  if (t.isPast) statusHtml = '<span class="sk-tur-pill">Ferdig</span>';
+  else if (t.harStartet) statusHtml = '<span class="sk-tur-pill pagar">Pågår</span>';
+  else {
+    var _dagerTil = t.startTid ? Math.round((new Date(t.startTid).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000) : null;
+    statusHtml = '<span class="sk-tur-pill">' + (_dagerTil === 1 ? 'I morgen' : _dagerTil > 1 ? 'Om ' + _dagerTil + ' dager' : 'Kommende') + '</span>';
+  }
+  if (arrangor) statusHtml += '<span class="sk-tur-arr">' + esc(arrangor) + '</span>';
+  var hodeHtml = '<div class="sk-tur-hode">'
+    + '<div class="sk-datoblokk" aria-label="' + esc(_turDato) + '"><span class="sk-dato-dager">' + esc(datoDager) + '</span>'
+    + '<span class="sk-dato-mnd">' + esc(datoMnd) + '</span></div>'
+    + '<div class="sk-tur-info"><h3>' + tittel + '</h3><div class="sk-tur-status">' + statusHtml + '</div></div>'
+    + '</div>';
   // Deltakere er mest nyttig før programmet er klart (hvem er påmeldt, hvem mangler makker).
   // Når programmet er publisert, erstatter Program-knappen den.
   var alleKl = (t.alleKlasser && t.alleKlasser.length) ? t.alleKlasser : (t.klasser || []);
@@ -1173,17 +1193,14 @@ function visTurnering(t) {
     if (t.cup2000Ider && t.cup2000Ider.length) _turProgram[t.tournamentId] = { ider: t.cup2000Ider, navn: t.navn || '', mine: t.registreringer || [] };
     progKnappHtml = '<button class="sk-live-btn sk-prog-knapp" onclick="visProgram(\'' + escAttrJs(t.tournamentId) + '\')">Program</button>';
   }
-  // Med flere knapper får ikke tittel og knapper plass på én linje på mobil.
-  // Da får tittelen egen linje og knappene deler raden under.
   // Ferdig turnering: hele resultatlista (alle klasser) i stedet for Deltakere/Program.
   var resListeHtml = (t.isPast && alleKl.length)
     ? ' <button class="sk-live-btn" onclick="visResultatliste(\'' + escAttrJs(t.tournamentId) + '\')">Resultatliste</button>'
     : '';
   var knapper = liveKnappHtml + (resListeHtml || progKnappHtml || deltKnappHtml);
-  var antKnapper = (knapper.match(/<button/g) || []).length;
-  sec.innerHTML = antKnapper > 1
-    ? '<div class="sk-sek-banner sk-tur-banner-full"><h3>' + tittel + '</h3><div class="sk-banner-knapper">' + knapper + '</div></div>'
-    : '<div class="sk-sek-banner"><h3>' + tittel + '</h3>' + knapper + '</div>';
+  // Kortets hode: datoblokk, tittel og status, så knappene på en egen rad (tom rad skjules i CSS,
+  // men finnes, så leggTilProgramKnapp() har et sted å legge Program-knappen).
+  sec.innerHTML = '<div class="sk-sek-banner">' + hodeHtml + '<div class="sk-banner-knapper">' + knapper + '</div></div>';
   // Pågående turnering: hent live-data i bakgrunnen, så Live/Resultater åpner uten venting.
   // Svaret har også spillestedene, som vises under banneret.
   if (liveKnappHtml) cup2000LiveApi(t.navn || '', false, (t.cup2000Ider || []).join(','))
@@ -1778,7 +1795,7 @@ function merkSpillested(sec, data) {
   if (alle.length === 1 && banner && !sec.querySelector('.sk-tur-sted')) {
     var el = document.createElement('div');
     el.className = 'sk-tur-sted';
-    el.innerHTML = '📍 ' + kart(alle[0]);
+    el.innerHTML = '<svg class="sk-pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z"/><circle cx="12" cy="9" r="2.5"/></svg>' + kart(alle[0]);
     banner.parentNode.insertBefore(el, banner.nextSibling);
     return;
   }
@@ -1806,7 +1823,7 @@ function merkSpillested(sec, data) {
     if (steder.length === 1) {
       var span = document.createElement('span');
       span.className = 'sk-dag-sted';
-      span.innerHTML = ' · 📍 ' + kart(steder[0]);
+      span.innerHTML = ' · ' + '<svg class="sk-pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z"/><circle cx="12" cy="9" r="2.5"/></svg>' + kart(steder[0]);
       sep.appendChild(span);
     }
   }
