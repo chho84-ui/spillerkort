@@ -49,6 +49,15 @@ git push
 
 ---
 
+## Design (redesign 2026)
+
+- **Farger** ligger som CSS-variabler i `:root` øverst i `style.css` – bruk dem, ikke hex. Også i inline-stiler fra `app.js` (`color:var(--dempet)`).
+  Dempet blågrå flate (`--bg` #2A3447, `--flate`, `--hevet`, `--linje`), lys tekst. **Én aksent** (`--aksent` limegrønn #C6F24E) for det som skjer nå:
+  neste kamp, live, seier, primærknapp (med `--paa-aksent` som tekst). `--info` (blå) = ranking/lenker/spillere, `--oransje` = tap, `--gul` = snart/sluttspill, `--rod` = feil/avlyst/utløpt.
+- **Skrift:** Space Grotesk (`--tittel`) for titler og tall (ranking, klokkeslett), Inter for resten. Lastes fra Google Fonts i `index.html`.
+- **Logo:** ordmerket `goodmınton` (`.gm-merke`) med fjærball-SVG (`.gm-ball`) som prikk over i-en. Appikonene (`icon-*.png`, `apple-touch-icon.png`, `logo.png`) er den skrå fjærballen på `--bg`.
+- Ingen emoji i knapper. Trykkflater minst 44 px. Designlerret med komponentene: https://claude.ai/artifact/WsJf6upTXqt8wLGic4mqin
+
 ## Arkitektur – worker.js endepunkter
 
 | Path | Beskrivelse |
