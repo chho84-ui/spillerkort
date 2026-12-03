@@ -130,7 +130,10 @@ export function lagWorker(naa) {
 
   return function worker(sti, body) {
     if (sti === '/search') {
-      return body.navn === SPILLER.navn ? { playerid: SPILLER.id } : { error: 'ikke funnet' };
+      // Som workeren: søket kan være skrevet med små bokstaver, svaret har navnet slik portalen skriver det.
+      return body.navn.toLowerCase() === SPILLER.navn.toLowerCase()
+        ? { playerid: SPILLER.id, players: [{ id: SPILLER.id, navn: SPILLER.navn, klubb: SPILLER.klubb }] }
+        : { error: 'ikke funnet' };
     }
     if (sti === '/app') {
       const t = TURNERINGER.find((x) => x.tid === body.tournamentid);

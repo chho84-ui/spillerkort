@@ -190,3 +190,25 @@ describe('Paneler', () => {
     assert.match(await meg.textContent(), /2.*Emma Testesen.*80p/);
   }));
 });
+
+describe('Spillerens navn', () => {
+  it('står øverst slik portalen skriver det, med klubb under og stjernen på samme linje', async () => {
+    const naa = '2026-11-21T10:00:00';
+    const app = await aapneApp({ naa, worker: lagWorker(naa) });
+    try {
+      await sok(app.page, 'emma testesen');
+      const hode = await app.page.evaluate(() => {
+        const navn = document.querySelector('.sk-spiller-navn');
+        const stjerne = document.getElementById('sk-stjerne-btn');
+        const n = navn.getBoundingClientRect(), s = stjerne.getBoundingClientRect();
+        return { navn: navn.textContent, klubb: document.querySelector('.sk-spiller-klubb').textContent,
+          sammeLinje: s.top < n.bottom && s.bottom > n.top, stjerneTilHoyre: s.left > n.right,
+          siste: !!document.querySelector('.sk-siste-btn') };
+      });
+      assert.deepEqual(hode, { navn: 'Emma Testesen', klubb: 'Testklubb', sammeLinje: true, stjerneTilHoyre: true, siste: true });
+      assert.deepEqual(app.feil, []);
+    } finally {
+      await app.lukk();
+    }
+  });
+});

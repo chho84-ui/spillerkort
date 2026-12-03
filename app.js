@@ -963,15 +963,22 @@ function sett(tekst) {
   document.getElementById('st').textContent = tekst;
 }
 
+var _spillerNavn = '', _spillerKlubb = '';
+
 function visRanking(rows) {
   rows = rows || [];
   var res = document.getElementById('resultat');
   var sec = document.createElement('div');
   sec.className = 'sk-sek';
-  sec.innerHTML = '<div class="sk-sek-banner sk-rank-banner"><h3>Ranking</h3>'
+  // Spillerens navn (slik portalen skriver det) med favorittstjernen på samme linje, så rankingkortene
+  // og «Siste kamper» under.
+  sec.innerHTML = '<div class="sk-spiller-hode">'
+    + '<div class="sk-spiller-info"><h2 class="sk-spiller-navn">' + esc(_spillerNavn || SN) + '</h2>'
+    + ((_spillerKlubb || SK) ? '<div class="sk-spiller-klubb">' + esc(_spillerKlubb || SK) + '</div>' : '') + '</div>'
     + '<button id="sk-stjerne-btn" class="sk-live-btn sk-stjerne-btn" onclick="toggleFavoritt()">☆</button>'
-    + '<button class="sk-live-btn" onclick="visResultater()">Siste kamper</button></div>'
-    + (rows.length ? '<div class="sk-grid" id="sk-rg"></div>' : '');
+    + '</div>'
+    + (rows.length ? '<div class="sk-grid" id="sk-rg"></div>' : '')
+    + '<button class="sk-siste-btn" onclick="visResultater()"><span>Siste kamper</span><span aria-hidden="true">→</span></button>';
   res.appendChild(sec);
   oppdaterStjerneknapp();
   var grid = document.getElementById('sk-rg');
@@ -3069,6 +3076,10 @@ function hent() {
       return;
     }
     SI = data.playerid;
+    // Navn og klubb slik portalen skriver dem (søket kan være «emma testesen» uten klubb).
+    var treff = (data.players || []).filter(function(p) { return String(p.id) === String(SI); })[0];
+    _spillerNavn = (treff && treff.navn) || SN;
+    _spillerKlubb = (treff && treff.klubb) || SK;
     lagreHistorikk(SI, SN, SK);
     lagreSiste(SN, SK);
     visHurtigvalg();
