@@ -198,6 +198,7 @@ Kamp: `[kampnr, ?, "HH:MM DD-MM-YYYY", statusStr, discFull, 0, [sp1names...], [s
 | `cup2000Api(navn, url)` | Henter kampprogram fra `/cup2000` (2 min cache) |
 | `cup2000LiveApi(navn)` | Henter live-oversikt fra `/cup2000live` (30 sek cache) |
 | `visH2H(motId, motNavn)` | Head-to-head mot en motstander (spiller-ID fra `hentMotstanderRanking`). `hentH2H` finner felles klasser i spillernes profiler per sesong, grener der begge er med, og kampene deres |
+| `visRanking(rows)` / `kortRankingNavn()` | Rankingboksene under navnet: fire per rad, kort navn «U15 HS A» (alder, gren, nivå) over plassen; fullt navn i `title`/`aria-label`. Portalen skriver «U15 Herresingel» (norsk -singel) + nivå «A» i egen kolonne. Trykk åpner rankinglista |
 | `visResultater()` | «Siste kamper» (`.sk-siste-btn`, raden under rankingkortene): den søkte spillerens kamper, nyeste turnering først, 5 om gangen (`RES_SIDE`). Bruker samme kall som H2H uten motstander. Motstandernavn åpner H2H |
 | `toggleFavoritt()` / `oppdaterStjerneknapp()` | Stjerneknappen (☆/★) på samme linje som spillerens navn øverst i søkeresultatet (`.sk-spiller-hode`; navn og klubb fra `/search`-svarets `players`, `_spillerNavn`/`_spillerKlubb`). Lagrer den søkte spilleren i Firestore `users/{uid}/favoritter`; krever innlogging |
 | `visDeltakere(tournamentId)` | Deltakerliste for hele turneringen. Klassene ligger i `_turKlasser` (satt av `visTurnering`), og hver klasse hentes lazy ved valg i nedtrekkslista. Spillernavn åpner `visH2H` |

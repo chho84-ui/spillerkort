@@ -965,6 +965,18 @@ function sett(tekst) {
 
 var _spillerNavn = '', _spillerKlubb = '';
 
+// «U15 Herresingel» + «A» → «U15 HS A», «SEN Mixeddouble Herrer» + «D» → «SEN MD D».
+// Portalen skriver «-singel» (norsk), ikke «-single». Ukjent format → hele teksten.
+function kortRankingNavn(disiplin, klasse) {
+  var d = String(disiplin || '').trim();
+  var alder = (d.match(/^(U\d+|SEN|Senior|Junior|Veteran\S*|\d+\+)/i) || [''])[0];
+  var gren = d.slice(alder.length).toLowerCase();
+  var kode = /mix/.test(gren) ? 'MD' : /herre\s*d/.test(gren) ? 'HD' : /dame\s*d/.test(gren) ? 'DD'
+    : /herre\s*s/.test(gren) ? 'HS' : /dame\s*s/.test(gren) ? 'DS' : '';
+  if (!kode) return (d + ' ' + (klasse || '')).trim();
+  return [alder.toUpperCase().replace('SENIOR', 'SEN'), kode, klasse || ''].filter(Boolean).join(' ');
+}
+
 function visRanking(rows) {
   rows = rows || [];
   var res = document.getElementById('resultat');
@@ -985,12 +997,13 @@ function visRanking(rows) {
   for (var i = 0; i < rows.length; i++) {
     var c = document.createElement('div');
     c.className = 'sk-chip';
-    var inner = '<div class="r-d">' + esc(rows[i].disiplin) + '</div>'
-      + '<div class="r-k">' + esc(rows[i].klasse) + '</div>'
+    var fullt = (rows[i].disiplin + ' ' + rows[i].klasse).trim();
+    var inner = '<div class="r-d">' + esc(kortRankingNavn(rows[i].disiplin, rows[i].klasse)) + '</div>'
       + '<div class="r-p">#' + esc(rows[i].plass) + '</div>';
     var chipUrl = rows[i].url || 'https://badmintonportalen.no/NBF/Ranglister/';
     c.style.cursor = 'pointer';
-    c.title = 'Åpne rankingliste';
+    c.title = fullt + ' – åpne rankingliste';
+    c.setAttribute('aria-label', fullt + ': plass ' + rows[i].plass);
     c.onclick = (function(url) { return function() { window.open(url, '_blank'); }; })(chipUrl);
     c.innerHTML = inner;
     grid.appendChild(c);
