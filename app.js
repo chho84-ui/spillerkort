@@ -1170,9 +1170,10 @@ function visTurnering(t) {
   var _mnd = ['jan','feb','mar','apr','mai','jun','jul','aug','sep','okt','nov','des'];
   var _dp = (t.dato || '').split('.');
   var _turDato = t.dager ? t.dager.replace(/\.\s*$/, '') + '. ' + (_dp[1] ? _mnd[parseInt(_dp[1])-1] : '') + (_dp[2] ? ' ' + _dp[2] : '') : (t.dato || '');
+  var _liveArg = '\'' + escAttrJs(t.navn||'') + '\',\'%s\',\'' + escAttrJs((t.cup2000Ider || []).join(',')) + '\'';
   var liveKnappHtml = (t.isPast || !t.harStartet) ? '' :
-    ' <button class="sk-live-btn" id="sk-live-btn-' + t.tournamentId + '" onclick="visLive(\'' + escAttrJs(t.navn||'') + '\',\'live\',\'' + escAttrJs((t.cup2000Ider || []).join(',')) + '\')">Live</button>'
-    + '<button class="sk-live-btn" onclick="visLive(\'' + escAttrJs(t.navn||'') + '\',\'resultater\',\'' + escAttrJs((t.cup2000Ider || []).join(',')) + '\')">Resultater</button>';
+    faneHtml('live', 'Live', 'visLive(' + _liveArg.replace('%s', 'live') + ')')
+    + faneHtml('resultater', 'Resultater', 'visLive(' + _liveArg.replace('%s', 'resultater') + ')');
   // Turneringssiden hos badmintonportalen (info, invitasjon, klasser) for spillerens første klasse
   var klasseId = t.klasser && t.klasser[0] && String(t.klasser[0].id || '').replace(/\D/g, '');
   // Portalen skriver «Arrangør: Navn» – arrangøren vises i statuslinja, navnet som tittel.
@@ -1204,7 +1205,7 @@ function visTurnering(t) {
   var alleKl = (t.alleKlasser && t.alleKlasser.length) ? t.alleKlasser : (t.klasser || []);
   _turKlasser[t.tournamentId] = { alle: alleKl, mine: t.klasser || [] };
   var deltKnappHtml = alleKl.length
-    ? ' <button class="sk-live-btn" onclick="visDeltakere(\'' + escAttrJs(t.tournamentId) + '\')">Deltakere</button>'
+    ? faneHtml('deltakere', 'Deltakere', 'visDeltakere(\'' + escAttrJs(t.tournamentId) + '\')')
     : '';
   // Program: badmintonportalen lenker til cup2000 når arrangøren har publisert det.
   // Kjent fra et tidligere søk (navneoppslag via /cup2000) gjelder også – ellers ville knappen
@@ -1212,16 +1213,16 @@ function visTurnering(t) {
   var progKnappHtml = '';
   if ((t.cup2000Ider && t.cup2000Ider.length) || _turProgram[t.tournamentId]) {
     if (t.cup2000Ider && t.cup2000Ider.length) _turProgram[t.tournamentId] = { ider: t.cup2000Ider, navn: t.navn || '', mine: t.registreringer || [] };
-    progKnappHtml = '<button class="sk-live-btn sk-prog-knapp" onclick="visProgram(\'' + escAttrJs(t.tournamentId) + '\')">Program</button>';
+    progKnappHtml = faneHtml('program', 'Program', 'visProgram(\'' + escAttrJs(t.tournamentId) + '\')');
   }
   // Ferdig turnering: hele resultatlista (alle klasser) i stedet for Deltakere/Program.
   var resListeHtml = (t.isPast && alleKl.length)
-    ? ' <button class="sk-live-btn" onclick="visResultatliste(\'' + escAttrJs(t.tournamentId) + '\')">Resultatliste</button>'
+    ? faneHtml('resultatliste', 'Resultatliste', 'visResultatliste(\'' + escAttrJs(t.tournamentId) + '\')')
     : '';
   var knapper = liveKnappHtml + (resListeHtml || progKnappHtml || deltKnappHtml);
-  // Kortets hode: datoblokk, tittel og status, så knappene på en egen rad (tom rad skjules i CSS,
-  // men finnes, så leggTilProgramKnapp() har et sted å legge Program-knappen).
-  sec.innerHTML = '<div class="sk-sek-banner">' + hodeHtml + '<div class="sk-banner-knapper">' + knapper + '</div></div>';
+  // Kortets hode: datoblokk, tittel og status, så fanene. «Mine» (påmeldinger og kamper) er valgt;
+  // de andre viser Live/Program/… inne i kortet (velgFane). Uten andre faner vises ingen fanerad.
+  sec.innerHTML = '<div class="sk-sek-banner">' + hodeHtml + (knapper ? fanerHtml(knapper) : '') + '</div>';
   // Pågående turnering: hent live-data i bakgrunnen, så Live/Resultater åpner uten venting.
   // Svaret har også spillestedene, som vises under banneret.
   if (liveKnappHtml) cup2000LiveApi(t.navn || '', false, (t.cup2000Ider || []).join(','))
@@ -1878,6 +1879,7 @@ var _liveIder = '';
 
 // ider: kommaseparerte cup2000-turnerings-ID-er fra badmintonportalen (flere hvis turneringen er delt på flere haller).
 function visLive(tournamentNavn, modus, ider) {
+  lukkLive();
   _liveModus = modus === 'resultater' ? 'resultater' : 'live';
   _liveIder = ider || '';
   var overlay = document.createElement('div');
@@ -1887,13 +1889,13 @@ function visLive(tournamentNavn, modus, ider) {
 
   overlay.innerHTML = '<div class="sk-gruppe-panel sk-live-panel">'
     + '<div class="sk-gruppe-hdr">'
-    + '<span class="sk-gruppe-tittel">' + (_liveModus === 'resultater' ? '🏆 Siste resultater' : '📋 Kamper nå') + '</span>'
+    + '<span class="sk-gruppe-tittel">' + (_liveModus === 'resultater' ? 'Siste resultater' : 'Kamper nå') + '</span>'
     + '<button class="sk-live-refresh-btn" id="sk-live-refresh" onclick="oppdaterLive(\'' + escAttrJs(tournamentNavn) + '\')">↻</button>'
     + '<button class="sk-gruppe-xbtn" onclick="lukkLive()">✕</button>'
     + '</div>'
     + '<div id="sk-live-innhold" style="font-size:12px;color:var(--dempet);text-align:center;padding:20px">Laster...</div>'
     + '</div>';
-  document.body.appendChild(overlay);
+  monterPanel(overlay);
 
   cup2000LiveApi(tournamentNavn).then(renderLiveInnhold).catch(function() {
     var innhold = document.getElementById('sk-live-innhold');
@@ -2020,7 +2022,7 @@ function oppdaterLive(tournamentNavn) {
 
 function lukkLive() {
   var el = document.getElementById('sk-live-overlay');
-  if (el) el.remove();
+  if (el) fjernPanel(el);
 }
 
 // ── Deltakerliste ─────────────────────────────────────────────────────────
@@ -2201,13 +2203,13 @@ function aapneDeltakere(klasser, start, tittel, modus) {
   }
   overlay.innerHTML = '<div class="sk-gruppe-panel sk-live-panel">'
     + '<div class="sk-gruppe-hdr">'
-    + '<span class="sk-gruppe-tittel">' + (_deltModus === 'res' ? '\uD83C\uDFC6 ' : '\uD83D\uDC65 ') + esc(tittel) + '</span>'
+    + '<span class="sk-gruppe-tittel">' + esc(tittel) + '</span>'
     + '<button class="sk-gruppe-xbtn" onclick="lukkDeltakere()">\u2715</button>'
     + '</div>'
     + velger
     + '<div id="sk-delt-innhold" style="font-size:12px;color:var(--dempet);text-align:center;padding:20px">Laster...</div>'
     + '</div>';
-  document.body.appendChild(overlay);
+  monterPanel(overlay);
   lastDeltakere(start);
 }
 
@@ -2312,17 +2314,104 @@ function visProgram(tournamentId) {
   if (p) aapneProgram(p.ider, p.navn, p.mine);
 }
 
+// ── Faner i turneringskortet ─────────────────────────────────────────────
+// «Mine» viser påmeldinger og kamper (div.sk-t). De andre fanene åpner de samme panelene som før
+// (Live, Program, Deltakere, Resultatliste), men montert inne i kortet (div.sk-fane-panel rett etter
+// div.sk-t) i stedet for over skjermen. Panelene bruker faste id-er, så bare én fane utenom «Mine»
+// kan være åpen om gangen – åpnes en i et annet kort, går det første tilbake til «Mine».
+var _faneMaal = null;   // satt mens velgFane() åpner et panel: der panelet skal monteres
+var _faneBytter = false;
+
+function faneHtml(id, navn, kall) {
+  return '<button class="sk-fane' + (id === 'program' ? ' sk-prog-knapp' : '') + '" role="tab" aria-selected="false"'
+    + ' data-fane="' + id + '" onclick="velgFane(this' + (kall ? ',function(){' + kall + '}' : '') + ')">' + navn + '</button>';
+}
+
+function fanerHtml(andre) {
+  return '<div class="sk-faner" role="tablist">'
+    + faneHtml('mine', 'Mine', '').replace('aria-selected="false"', 'aria-selected="true"') + andre + '</div>';
+}
+
+function fanePanel(sec, lag) {
+  var mine = sec.nextElementSibling && sec.nextElementSibling.classList.contains('sk-t') ? sec.nextElementSibling : null;
+  var etter = mine || sec;
+  var panel = etter.nextElementSibling && etter.nextElementSibling.classList.contains('sk-fane-panel') ? etter.nextElementSibling : null;
+  if (!panel && lag) {
+    panel = document.createElement('div');
+    panel.className = 'sk-fane-panel';
+    panel.setAttribute('role', 'tabpanel');
+    panel.hidden = true;
+    etter.parentNode.insertBefore(panel, etter.nextSibling);
+  }
+  return { mine: mine, panel: panel };
+}
+
+function visMine(sec) {
+  sec.querySelectorAll('.sk-fane').forEach(function(f) { f.setAttribute('aria-selected', f.getAttribute('data-fane') === 'mine' ? 'true' : 'false'); });
+  var d = fanePanel(sec, false);
+  if (d.mine) d.mine.style.display = '';
+  if (d.panel) { d.panel.hidden = true; d.panel.innerHTML = ''; }
+}
+
+function velgFane(btn, apne) {
+  var sec = btn.closest('.sk-tur-kort');
+  if (!sec) return;
+  var fane = btn.getAttribute('data-fane');
+  // Bare ett innebygd panel om gangen: lukk det som er åpent (også i andre kort).
+  _faneBytter = true;
+  try { lukkLive(); lukkProgram(); lukkDeltakere(); } finally { _faneBytter = false; }
+  document.querySelectorAll('.sk-tur-kort').forEach(function(s) { if (s !== sec) visMine(s); });
+  if (fane === 'mine') { visMine(sec); return; }
+  sec.querySelectorAll('.sk-fane').forEach(function(f) { f.setAttribute('aria-selected', f === btn ? 'true' : 'false'); });
+  var d = fanePanel(sec, true);
+  if (d.mine) d.mine.style.display = 'none';
+  d.panel.innerHTML = '';
+  d.panel.hidden = false;
+  _faneMaal = d.panel;
+  try { if (apne) apne(); } finally { _faneMaal = null; }
+}
+
+// Panelene (Live, Program, Deltakere/Resultatliste) legges i fanen når velgFane() åpner dem,
+// ellers over skjermen som før (f.eks. fra terminlista).
+function monterPanel(overlay) {
+  if (_faneMaal) {
+    overlay.classList.add('sk-fane-innebygd');
+    overlay.onclick = null;
+    _faneMaal.appendChild(overlay);
+  } else {
+    document.body.appendChild(overlay);
+  }
+}
+
+// Fjerner et panel. Lukkes et innebygd panel utenfra (f.eks. Deltakere fra terminlista bruker samme
+// id-er), går kortet tilbake til «Mine» i stedet for å stå med en tom fane.
+function fjernPanel(el) {
+  var forelder = el.parentNode;
+  el.remove();
+  if (_faneBytter || !forelder || !forelder.classList || !forelder.classList.contains('sk-fane-panel')) return;
+  var sec = forelder.previousElementSibling;
+  if (sec && sec.classList.contains('sk-t')) sec = sec.previousElementSibling;
+  if (sec && sec.classList.contains('sk-tur-kort')) visMine(sec);
+}
+
 // Uten cup2000-ID-er fra portalen: workeren finner turneringen på navn (som /cup2000).
 function leggTilProgramKnapp(sec, t) {
   if (!_turProgram[t.tournamentId]) _turProgram[t.tournamentId] = { ider: [], navn: t.navn || '', mine: t.registreringer || [] };
-  var btn = document.createElement('button');
-  btn.className = 'sk-live-btn sk-prog-knapp';
-  btn.textContent = 'Program';
-  btn.onclick = function() { visProgram(t.tournamentId); };
-  var delt = sec.querySelector('.sk-sek-banner button[onclick^="visDeltakere("]');
-  if (delt) { delt.parentNode.replaceChild(btn, delt); return; }
-  var plass = sec.querySelector('.sk-banner-knapper') || sec.querySelector('.sk-sek-banner');
-  if (plass) plass.appendChild(btn);
+  var tmp = document.createElement('div');
+  tmp.innerHTML = faneHtml('program', 'Program', 'visProgram(\'' + escAttrJs(t.tournamentId) + '\')');
+  var btn = tmp.firstChild;
+  var delt = sec.querySelector('.sk-fane[data-fane="deltakere"]');
+  if (delt) {
+    // Var Deltakere-fanen åpen, åpnes Program i stedet.
+    var aapen = delt.getAttribute('aria-selected') === 'true';
+    delt.parentNode.replaceChild(btn, delt);
+    if (aapen) btn.click();
+    return;
+  }
+  var faner = sec.querySelector('.sk-faner');
+  if (faner) { faner.appendChild(btn); return; }
+  var banner = sec.querySelector('.sk-sek-banner');
+  if (banner) banner.insertAdjacentHTML('beforeend', fanerHtml(btn.outerHTML));
 }
 
 // Fra terminlista: cup2000-lenken i raden har turnerings-ID-en.
@@ -2349,7 +2438,7 @@ function aapneProgram(ider, tittel, mine) {
     + '<div id="sk-prog-velger"></div>'
     + '<div id="sk-prog-innhold" class="sk-prog-tom">Henter klasser...</div>'
     + '</div>';
-  document.body.appendChild(overlay);
+  monterPanel(overlay);
   programApi(sporring).then(function(d) {
     if (!document.getElementById('sk-prog-overlay')) return;
     var klasser = d.klasser || [];
@@ -2499,14 +2588,14 @@ function renderProgram(kamper, puljer) {
 
 function lukkProgram() {
   var el = document.getElementById('sk-prog-overlay');
-  if (el) el.remove();
+  if (el) fjernPanel(el);
   if (_prog && _prog.timer) clearInterval(_prog.timer);
   _prog = null;
 }
 
 function lukkDeltakere() {
   var el = document.getElementById('sk-delt-overlay');
-  if (el) el.remove();
+  if (el) fjernPanel(el);
 }
 
 // ── Terminliste ───────────────────────────────────────────────────────────
@@ -2641,7 +2730,7 @@ function visTerminliste() {
   };
   overlay.innerHTML = '<div class="sk-gruppe-panel sk-live-panel">'
     + '<div class="sk-gruppe-hdr">'
-    + '<span class="sk-gruppe-tittel">📅 Terminliste</span>'
+    + '<span class="sk-gruppe-tittel">Terminliste</span>'
     + '<button class="sk-gruppe-xbtn" onclick="lukkTerminliste()">✕</button>'
     + '</div>'
     + '<div class="sk-termin-filtre">' + valg(ALDERSKLASSER, 'sk-termin-alder') + valg(KRETSER, 'sk-termin-krets') + '</div>'
@@ -2937,7 +3026,7 @@ function visResultater() {
   overlay.onclick = function(e) { if (e.target === overlay) lukkResultater(); };
   overlay.innerHTML = '<div class="sk-gruppe-panel sk-live-panel">'
     + '<div class="sk-gruppe-hdr">'
-    + '<span class="sk-gruppe-tittel">📈 ' + esc(SN) + '</span>'
+    + '<span class="sk-gruppe-tittel">' + esc(_spillerNavn || SN) + '</span>'
     + '<button class="sk-gruppe-xbtn" onclick="lukkResultater()">✕</button>'
     + '</div>'
     + '<div id="sk-resh-sum"></div>'

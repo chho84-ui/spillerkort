@@ -128,11 +128,21 @@ a.sk-live-btn { display: inline-flex; align-items: center; justify-content: cent
 .sk-tur-pill.pagar { color: var(--aksent); }
 .sk-tur-pill.pagar::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--aksent); }
 .sk-tur-arr::before { content: '·'; margin-right: 10px; color: var(--dempet); }
-.sk-banner-knapper:empty { display: none; }
+/* Faner i turneringskortet: Mine / Live / Resultater / Program (eller Deltakere / Resultatliste) */
+.sk-faner { display: flex; gap: 4px; padding: 4px; background: var(--input); border: 1px solid var(--linje); border-radius: 14px; }
+.sk-fane { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 0 4px; border: none; border-radius: 10px; background: transparent; color: var(--tekst2); font-size: clamp(12px, 3.4vw, 14px); font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-fane[aria-selected="true"] { background: var(--hevet); color: var(--tekst); box-shadow: 0 1px 2px rgba(10,14,24,.25); }
+.sk-fane:focus-visible { outline: 2px solid var(--aksent); outline-offset: 1px; }
+/* Innholdet i en annen fane enn «Mine» – samme bunn på kortet som div.sk-t */
+.sk-fane-panel { background: var(--flate); border: 1px solid var(--linje); border-top: none; border-radius: 0 0 18px 18px; box-shadow: inset 0 1px 0 var(--linje); padding: 12px 14px 14px; margin-bottom: 16px; }
+.sk-fane-panel[hidden] { display: none; }
+.sk-gruppe-overlay.sk-fane-innebygd { position: static; inset: auto; background: none; z-index: auto; display: block; }
+.sk-fane-innebygd .sk-gruppe-panel { background: none; border: none; border-radius: 0; padding: 0; max-width: none; max-height: 70vh; }
+.sk-fane-innebygd .sk-gruppe-xbtn, .sk-fane-innebygd .sk-prog-tur { display: none; }
+.sk-fane-innebygd .sk-gruppe-tittel { font-size: 15px; color: var(--tekst2); }
+.sk-fane-innebygd .sk-gruppe-hdr { margin-bottom: 8px; }
 .sk-pin { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 2; }
 .sk-tur-kort .sk-tur-sted { margin: 10px 0 0 2px; color: var(--info); }
-.sk-banner-knapper { display: flex; gap: 8px; flex: 1 1 100%; }
-.sk-banner-knapper .sk-live-btn { flex: 1 1 0; min-width: 0; padding: 0 4px; text-align: center; font-size: clamp(12px, 3.5vw, 14px); }
 .sk-prog-tur { font-size: 13px; color: var(--dempet); margin: -6px 0 10px; }
 .sk-prog-tom { font-size: 13px; color: var(--dempet); text-align: center; padding: 20px; }
 .sk-prog-pulje { margin-bottom: 16px; }

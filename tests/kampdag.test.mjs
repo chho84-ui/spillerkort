@@ -57,13 +57,14 @@ describe('Søkeresultatet', () => {
 });
 
 describe('Turneringskortene', () => {
-  it('pågående turnering: datoblokk, Pågår, arrangør og Live/Resultater/Program', () => kampdag('2026-11-21T10:00:00', ({ kort }) => {
+  it('pågående turnering: datoblokk, Pågår, arrangør og fanene Mine/Live/Resultater/Program', () => kampdag('2026-11-21T10:00:00', ({ kort }) => {
     const t = finn(kort, 'Haugerud Cup 2026');
     assert.equal(t.dager, '21–22');
     assert.equal(t.mnd, 'nov');
     assert.equal(t.status, 'Pågår');
     assert.equal(t.arrangor, 'Haugerud');
-    assert.deepEqual(t.knapper, ['Live', 'Resultater', 'Program']);
+    assert.deepEqual(t.faner, ['Mine', 'Live', 'Resultater', 'Program']);
+    assert.equal(t.aktivFane, 'Mine');
   }));
 
   it('kommende turnering: «Om 7 dager» og Program når programmet er publisert', () => kampdag('2026-11-21T10:00:00', ({ kort }) => {
@@ -71,13 +72,13 @@ describe('Turneringskortene', () => {
     assert.equal(t.dager, '28–29');
     assert.equal(t.status, 'Om 7 dager');
     assert.equal(t.arrangor, 'Sotra');
-    assert.deepEqual(t.knapper, ['Program']);
+    assert.deepEqual(t.faner, ['Mine', 'Program']);
   }));
 
   it('ferdig turnering: Ferdig, Resultatliste og spillerens plassering', () => kampdag('2026-11-21T10:00:00', ({ kort }) => {
     const t = finn(kort, 'Bergen Open 2026');
     assert.equal(t.status, 'Ferdig');
-    assert.deepEqual(t.knapper, ['Resultatliste']);
+    assert.deepEqual(t.faner, ['Mine', 'Resultatliste']);
     assert.match(t.sluttresultat, /Damesingle.*#2/);
   }));
 });
@@ -172,7 +173,7 @@ describe('Spillested', () => {
 describe('Paneler', () => {
   it('Program åpner på spillerens klasse', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
     const valgt = async (tittel) => {
-      await page.locator('.sk-tur-kort', { hasText: tittel }).getByRole('button', { name: 'Program' }).click();
+      await page.locator('.sk-tur-kort', { hasText: tittel }).getByRole('tab', { name: 'Program' }).click();
       const velger = page.locator('#sk-prog-velger select');
       await velger.waitFor();
       const tekst = await velger.evaluate((s) => s.options[s.selectedIndex].text);
@@ -184,7 +185,7 @@ describe('Paneler', () => {
   }));
 
   it('Resultatliste åpner på spillerens klasse med spilleren uthevet', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
-    await page.locator('.sk-tur-kort', { hasText: 'Bergen Open 2026' }).getByRole('button', { name: 'Resultatliste' }).click();
+    await page.locator('.sk-tur-kort', { hasText: 'Bergen Open 2026' }).getByRole('tab', { name: 'Resultatliste' }).click();
     const meg = page.locator('#sk-delt-innhold .sk-delt-rad-meg');
     await meg.waitFor();
     assert.match(await meg.textContent(), /2.*Emma Testesen.*80p/);
@@ -224,5 +225,47 @@ describe('Rankingboksene', () => {
     assert.match(bokser[2].title, /^U15 Mixeddouble Damer B/);
     assert.equal(new Set(bokser.slice(0, 4).map((b) => b.top)).size, 1, 'de fire første står på samme rad');
     assert.ok(bokser.every((b) => b.hoyde <= 60), 'boksene er høyst 60 px høye: ' + bokser.map((b) => b.hoyde).join(', '));
+  }));
+});
+
+describe('Faner i turneringskortet', () => {
+  it('Program vises inne i kortet, og «Mine» viser påmeldingene igjen', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
+    const kort = page.locator('.sk-tur-kort', { hasText: 'Haugerud Cup 2026' });
+    await kort.getByRole('tab', { name: 'Program' }).click();
+    await page.locator('.sk-fane-panel #sk-prog-velger select').waitFor();
+    const iKortet = await page.evaluate(() => {
+      const sec = Array.from(document.querySelectorAll('.sk-tur-kort')).find((s) => s.textContent.includes('Haugerud Cup 2026'));
+      const panel = sec.nextElementSibling.nextElementSibling;
+      return { panel: panel.classList.contains('sk-fane-panel') && !panel.hidden,
+        mineSkjult: getComputedStyle(sec.nextElementSibling).display === 'none',
+        overlayOverSkjermen: !!document.querySelector('body > .sk-gruppe-overlay'),
+        aktiv: sec.querySelector('.sk-fane[aria-selected="true"]').textContent };
+    });
+    assert.deepEqual(iKortet, { panel: true, mineSkjult: true, overlayOverSkjermen: false, aktiv: 'Program' });
+    await kort.getByRole('tab', { name: 'Mine' }).click();
+    const tilbake = await lesKort(page);
+    const t = tilbake.find((k) => k.tittel === 'Haugerud Cup 2026');
+    assert.equal(t.aktivFane, 'Mine');
+    assert.equal(t.grener.length, 4, 'påmeldingene vises igjen');
+    assert.equal(await page.locator('#sk-prog-overlay').count(), 0, 'programpanelet er fjernet');
+  }));
+
+  it('bare én fane utenom «Mine» er åpen om gangen – det andre kortet går tilbake til «Mine»', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
+    await page.locator('.sk-tur-kort', { hasText: 'Haugerud Cup 2026' }).getByRole('tab', { name: 'Program' }).click();
+    await page.locator('#sk-prog-velger select').waitFor();
+    await page.locator('.sk-tur-kort', { hasText: 'Bergen Open 2026' }).getByRole('tab', { name: 'Resultatliste' }).click();
+    await page.locator('.sk-fane-panel #sk-delt-innhold .sk-delt-rad').first().waitFor();
+    const kort = await lesKort(page);
+    assert.equal(kort.find((k) => k.tittel === 'Haugerud Cup 2026').aktivFane, 'Mine');
+    assert.equal(kort.find((k) => k.tittel === 'Bergen Open 2026').aktivFane, 'Resultatliste');
+    assert.equal(await page.locator('#sk-prog-overlay').count(), 0);
+  }));
+
+  it('Live viser dagens kamper inne i kortet', () => kampdag('2026-11-21T14:20:00', async ({ page }) => {
+    await page.locator('.sk-tur-kort', { hasText: 'Haugerud Cup 2026' }).getByRole('tab', { name: 'Live' }).click();
+    const innhold = page.locator('.sk-fane-panel #sk-live-innhold');
+    await innhold.waitFor();
+    await page.waitForFunction(() => !/Laster/.test(document.getElementById('sk-live-innhold').textContent));
+    assert.equal(await page.locator('body > .sk-gruppe-overlay').count(), 0, 'ikke over skjermen');
   }));
 });
