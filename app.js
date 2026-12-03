@@ -365,9 +365,9 @@ function visFavoritter() {
   overlay.innerHTML = '<div class="sk-gruppe-panel">'
     + '<div class="sk-gruppe-hdr"><span class="sk-gruppe-tittel">⭐ Favoritter</span>'
     + '<button class="sk-gruppe-xbtn" onclick="document.getElementById(\'sk-fav-overlay\').remove()">×</button></div>'
-    + '<div id="sk-fav-liste"><div style="color:#888;font-size:12px;text-align:center;padding:16px">Laster...</div></div>'
-    + '<div style="margin-top:12px;font-size:11px;color:#555;text-transform:uppercase;letter-spacing:.05em">Historikk</div>'
-    + '<div id="sk-hist-liste"><div style="color:#888;font-size:12px;text-align:center;padding:8px">Laster...</div></div>'
+    + '<div id="sk-fav-liste"><div style="color:var(--dempet);font-size:12px;text-align:center;padding:16px">Laster...</div></div>'
+    + '<div style="margin-top:12px;font-size:11px;color:var(--dempet);text-transform:uppercase;letter-spacing:.05em">Historikk</div>'
+    + '<div id="sk-hist-liste"><div style="color:var(--dempet);font-size:12px;text-align:center;padding:8px">Laster...</div></div>'
     + '</div>';
   document.body.appendChild(overlay);
   overlay.addEventListener('click', function(e) { if (e.target === overlay) overlay.remove(); });
@@ -376,7 +376,7 @@ function visFavoritter() {
   db.collection('users').doc(uid).collection('favoritter').orderBy('lagtTil', 'desc').get().then(function(snap) {
     var el = document.getElementById('sk-fav-liste');
     if (!el) return;
-    if (snap.empty) { el.innerHTML = '<div style="color:#888;font-size:12px;text-align:center;padding:8px">Ingen favoritter ennå</div>'; return; }
+    if (snap.empty) { el.innerHTML = '<div style="color:var(--dempet);font-size:12px;text-align:center;padding:8px">Ingen favoritter ennå</div>'; return; }
     el.innerHTML = snap.docs.map(function(doc) {
       var d = doc.data();
       return '<div class="sk-fav-rad" onclick="aapneMotstander(\'' + escAttrJs(d.navn) + '\',\'' + escAttrJs(d.klubb||'') + '\');document.getElementById(\'sk-fav-overlay\').remove()">'
@@ -389,7 +389,7 @@ function visFavoritter() {
   db.collection('users').doc(uid).collection('historikk').orderBy('sistSokt', 'desc').limit(15).get().then(function(snap) {
     var el = document.getElementById('sk-hist-liste');
     if (!el) return;
-    if (snap.empty) { el.innerHTML = '<div style="color:#888;font-size:12px;text-align:center;padding:8px">Ingen historikk ennå</div>'; return; }
+    if (snap.empty) { el.innerHTML = '<div style="color:var(--dempet);font-size:12px;text-align:center;padding:8px">Ingen historikk ennå</div>'; return; }
     el.innerHTML = snap.docs.map(function(doc) {
       var d = doc.data();
       return '<div class="sk-fav-rad" onclick="aapneMotstander(\'' + escAttrJs(d.navn) + '\',\'' + escAttrJs(d.klubb||'') + '\');document.getElementById(\'sk-fav-overlay\').remove()">'
@@ -970,7 +970,7 @@ function visRanking(rows) {
   sec.className = 'sk-sek';
   sec.innerHTML = '<div class="sk-sek-banner sk-rank-banner"><h3>Ranking</h3>'
     + '<button id="sk-stjerne-btn" class="sk-live-btn sk-stjerne-btn" onclick="toggleFavoritt()">☆</button>'
-    + '<button class="sk-live-btn" onclick="visResultater()">📈 Siste kamper</button></div>'
+    + '<button class="sk-live-btn" onclick="visResultater()">Siste kamper</button></div>'
     + (rows.length ? '<div class="sk-grid" id="sk-rg"></div>' : '');
   res.appendChild(sec);
   oppdaterStjerneknapp();
@@ -1110,13 +1110,13 @@ function hentSluttresultat(t) {
 }
 
 function sluttresultatHtml(alle) {
-  var rh = '<div style="font-size:10px;color:#888;margin-bottom:6px;text-transform:uppercase;letter-spacing:.05em">Resultater</div>';
+  var rh = '<div style="font-size:10px;color:var(--dempet);margin-bottom:6px;text-transform:uppercase;letter-spacing:.05em">Resultater</div>';
   alle.forEach(function(b) {
     rh += '<div class="sk-row">'
       + '<span class="sk-disc">' + esc(b.disc) + (b.klasse ? ' <span style="opacity:.6;font-size:11px">' + esc(b.klasse) + '</span>' : '') + '</span>'
-      + '<span style="margin-left:8px;color:#7fffd4;font-weight:bold">' + (b.plass ? '#' + esc(b.plass) : '') + '</span>'
-      + (b.poeng ? '<span style="margin-left:6px;font-size:11px;color:#aaa">' + esc(b.poeng) + 'p</span>' : '')
-      + (b.kamper ? '<span style="margin-left:auto;font-size:11px;color:#aaa">' + b.seire + '–' + b.tap + '</span>' : '')
+      + '<span style="margin-left:8px;color:var(--aksent);font-weight:bold">' + (b.plass ? '#' + esc(b.plass) : '') + '</span>'
+      + (b.poeng ? '<span style="margin-left:6px;font-size:11px;color:var(--tekst2)">' + esc(b.poeng) + 'p</span>' : '')
+      + (b.kamper ? '<span style="margin-left:auto;font-size:11px;color:var(--tekst2)">' + b.seire + '–' + b.tap + '</span>' : '')
       + '</div>';
   });
   return rh;
@@ -1151,8 +1151,8 @@ function visTurnering(t) {
   var _dp = (t.dato || '').split('.');
   var _turDato = t.dager ? t.dager.replace(/\.\s*$/, '') + '. ' + (_dp[1] ? _mnd[parseInt(_dp[1])-1] : '') + (_dp[2] ? ' ' + _dp[2] : '') : (t.dato || '');
   var liveKnappHtml = (t.isPast || !t.harStartet) ? '' :
-    ' <button class="sk-live-btn" id="sk-live-btn-' + t.tournamentId + '" onclick="visLive(\'' + escAttrJs(t.navn||'') + '\',\'live\',\'' + escAttrJs((t.cup2000Ider || []).join(',')) + '\')">📋 Live</button>'
-    + '<button class="sk-live-btn" onclick="visLive(\'' + escAttrJs(t.navn||'') + '\',\'resultater\',\'' + escAttrJs((t.cup2000Ider || []).join(',')) + '\')">🏆 Resultater</button>';
+    ' <button class="sk-live-btn" id="sk-live-btn-' + t.tournamentId + '" onclick="visLive(\'' + escAttrJs(t.navn||'') + '\',\'live\',\'' + escAttrJs((t.cup2000Ider || []).join(',')) + '\')">Live</button>'
+    + '<button class="sk-live-btn" onclick="visLive(\'' + escAttrJs(t.navn||'') + '\',\'resultater\',\'' + escAttrJs((t.cup2000Ider || []).join(',')) + '\')">Resultater</button>';
   // Turneringssiden hos badmintonportalen (info, invitasjon, klasser) for spillerens første klasse
   var klasseId = t.klasser && t.klasser[0] && String(t.klasser[0].id || '').replace(/\D/g, '');
   var tittel = esc(_turDato) + ' \u2014 ' + esc(t.navn || 'Turnering');
@@ -1163,7 +1163,7 @@ function visTurnering(t) {
   var alleKl = (t.alleKlasser && t.alleKlasser.length) ? t.alleKlasser : (t.klasser || []);
   _turKlasser[t.tournamentId] = { alle: alleKl, mine: t.klasser || [] };
   var deltKnappHtml = alleKl.length
-    ? ' <button class="sk-live-btn" onclick="visDeltakere(\'' + escAttrJs(t.tournamentId) + '\')">👥 Deltakere</button>'
+    ? ' <button class="sk-live-btn" onclick="visDeltakere(\'' + escAttrJs(t.tournamentId) + '\')">Deltakere</button>'
     : '';
   // Program: badmintonportalen lenker til cup2000 når arrangøren har publisert det.
   // Kjent fra et tidligere søk (navneoppslag via /cup2000) gjelder også – ellers ville knappen
@@ -1171,13 +1171,13 @@ function visTurnering(t) {
   var progKnappHtml = '';
   if ((t.cup2000Ider && t.cup2000Ider.length) || _turProgram[t.tournamentId]) {
     if (t.cup2000Ider && t.cup2000Ider.length) _turProgram[t.tournamentId] = { ider: t.cup2000Ider, navn: t.navn || '', mine: t.registreringer || [] };
-    progKnappHtml = '<button class="sk-live-btn sk-prog-knapp" onclick="visProgram(\'' + escAttrJs(t.tournamentId) + '\')">📅 Program</button>';
+    progKnappHtml = '<button class="sk-live-btn sk-prog-knapp" onclick="visProgram(\'' + escAttrJs(t.tournamentId) + '\')">Program</button>';
   }
   // Med flere knapper får ikke tittel og knapper plass på én linje på mobil.
   // Da får tittelen egen linje og knappene deler raden under.
   // Ferdig turnering: hele resultatlista (alle klasser) i stedet for Deltakere/Program.
   var resListeHtml = (t.isPast && alleKl.length)
-    ? ' <button class="sk-live-btn" onclick="visResultatliste(\'' + escAttrJs(t.tournamentId) + '\')">🏆 Resultatliste</button>'
+    ? ' <button class="sk-live-btn" onclick="visResultatliste(\'' + escAttrJs(t.tournamentId) + '\')">Resultatliste</button>'
     : '';
   var knapper = liveKnappHtml + (resListeHtml || progKnappHtml || deltKnappHtml);
   var antKnapper = (knapper.match(/<button/g) || []).length;
@@ -1213,12 +1213,12 @@ function visTurnering(t) {
       + makkerHtml
       + '</div>'
       + '<div id="sk-kl-' + t.tournamentId + '-' + i + '" class="sk-kamplist">'
-      + '<div style="font-size:11px;color:#555;text-align:center;padding:2px 0">Laster kampprogram...</div>'
+      + '<div style="font-size:11px;color:var(--dempet);text-align:center;padding:2px 0">Laster kampprogram...</div>'
       + '</div>';
   }
-  var fallbackBtn = t.cup2000Url ? '<a class="sk-btn" href="' + t.cup2000Url + '&search=1" target="_blank" style="margin-top:4px;font-size:11px;background:#0f3460">Åpne i Cup2000</a>' : '';
+  var fallbackBtn = t.cup2000Url ? '<a class="sk-btn" href="' + t.cup2000Url + '&search=1" target="_blank" style="margin-top:4px;font-size:11px;background:var(--hevet)">Åpne i Cup2000</a>' : '';
   if (!t.registreringer.length || t.isPast) {
-    div.innerHTML = '<div id="sk-kl-past-' + t.tournamentId + '" class="sk-kamplist"><div style="font-size:11px;color:#555;text-align:center;padding:2px 0">Laster resultater...</div></div>' + fallbackBtn;
+    div.innerHTML = '<div id="sk-kl-past-' + t.tournamentId + '" class="sk-kamplist"><div style="font-size:11px;color:var(--dempet);text-align:center;padding:2px 0">Laster resultater...</div></div>' + fallbackBtn;
   } else {
     div.innerHTML = rh + fallbackBtn;
   }
@@ -1265,7 +1265,7 @@ function visTurnering(t) {
         if (t.isPast && t.klasser && t.klasser.length) {
           // Ingen cup2000-kamper, men turneringen er ferdig — hent resultater fra badmintonportalen
           var pastKlEl = document.getElementById('sk-kl-past-' + t.tournamentId);
-          if (pastKlEl) pastKlEl.innerHTML = '<div style="font-size:11px;color:#555;text-align:center;padding:2px 0">Henter resultater...</div>';
+          if (pastKlEl) pastKlEl.innerHTML = '<div style="font-size:11px;color:var(--dempet);text-align:center;padding:2px 0">Henter resultater...</div>';
           hentSluttresultat(t).then(function(alle) {
             var el = document.getElementById('sk-kl-past-' + t.tournamentId);
             if (el) el.innerHTML = alle.length ? sluttresultatHtml(alle) : '';
@@ -1407,7 +1407,7 @@ function visTurnering(t) {
             + '<span class="sk-kamp-mot" id="sk-mot-' + t.tournamentId + '-' + ki + '">'
             + (function(kp, kpi) {
                 if ((kp.mot || '').indexOf('Vinner av ') === 0) {
-                  return '<span style="font-size:11px;color:#888;font-style:italic">' + esc(kp.mot) + '</span>';
+                  return '<span style="font-size:11px;color:var(--dempet);font-style:italic">' + esc(kp.mot) + '</span>';
                 }
                 var spillere = kp.motSpillere && kp.motSpillere.length > 1 ? kp.motSpillere : null;
                 if (spillere) {
@@ -1420,7 +1420,7 @@ function visTurnering(t) {
               })(k, ki)
             + (k.motKlubb ? '<span class="sk-kamp-mot-sub">' + esc(k.motKlubb) + '</span>' : '')
             + '</span>'
-            + (k.res ? '<span class="sk-kamp-res" style="' + (k.vant === true ? 'color:#7fffd4' : k.vant === false ? 'color:#e94560' : '') + '">' + esc(k.res) + '</span>' : '')
+            + (k.res ? '<span class="sk-kamp-res" style="' + (k.vant === true ? 'color:var(--aksent)' : k.vant === false ? 'color:var(--oransje)' : '') + '">' + esc(k.res) + '</span>' : '')
             + '</div>';
         }
         if (kl) {
@@ -1567,7 +1567,7 @@ function aktiverPushVarsel(tournamentNavn, cup2000Url, statusEl) {
       });
     }).then(function(res) {
       if (!res.ok || !res.d || !res.d.ok) throw new Error('push-feil');
-      statusEl.style.color = '#7fffd4';
+      statusEl.style.color = 'var(--aksent)';
       statusEl.textContent = '✓ Du får push-varsel når programmet er klart!';
     });
   }).catch(function(err) {
@@ -1592,10 +1592,10 @@ function visVarsleSkjema(tournamentNavn, cup2000Url, container) {
     pushBtn.className = 'sk-varsle-send';
     pushBtn.textContent = '\uD83D\uDD14 Push-varsel p\u00e5 denne enheten';
     var pushStatus = document.createElement('div');
-    pushStatus.style.cssText = 'font-size:11px;color:#aaa;margin-top:6px;min-height:14px';
+    pushStatus.style.cssText = 'font-size:11px;color:var(--tekst2);margin-top:6px;min-height:14px';
     pushBtn.onclick = function() {
       pushBtn.disabled = true;
-      pushStatus.style.color = '#aaa';
+      pushStatus.style.color = 'var(--tekst2)';
       pushStatus.textContent = 'Aktiverer...';
       aktiverPushVarsel(tournamentNavn, cup2000Url, pushStatus).finally(function() {
         pushBtn.disabled = false;
@@ -1605,7 +1605,7 @@ function visVarsleSkjema(tournamentNavn, cup2000Url, container) {
     form.appendChild(pushStatus);
   } else {
     var ustottet = document.createElement('div');
-    ustottet.style.cssText = 'font-size:11px;color:#aaa';
+    ustottet.style.cssText = 'font-size:11px;color:var(--tekst2)';
     ustottet.textContent = 'Nettleseren din st\u00f8tter ikke push-varsler.';
     form.appendChild(ustottet);
   }
@@ -1630,12 +1630,12 @@ function visGruppe(g, hentNy) {
     var rows = g.spillere.map(function(s) {
       return '<tr class="' + (s.erMeg ? 'meg' : '') + '">'
         + '<td class="pos">' + esc(s.pos) + '</td>'
-        + '<td>' + esc(s.navn) + (s.klubb ? '<br><span style="font-size:10px;color:#888">' + esc(s.klubb) + '</span>' : '') + '</td>'
+        + '<td>' + esc(s.navn) + (s.klubb ? '<br><span style="font-size:10px;color:var(--dempet)">' + esc(s.klubb) + '</span>' : '') + '</td>'
         + '<td class="score">' + esc(s.kV) + '-' + esc(s.kT) + '</td>'
         + '<td class="score">' + esc(s.sV) + '-' + esc(s.sT) + '</td>'
         + '</tr>';
     }).join('');
-    return '<div style="font-size:10px;color:#888;margin-bottom:4px;text-transform:uppercase;letter-spacing:.05em">Gruppefase</div>'
+    return '<div style="font-size:10px;color:var(--dempet);margin-bottom:4px;text-transform:uppercase;letter-spacing:.05em">Gruppefase</div>'
       + '<table class="sk-gruppe-tabell">'
       + '<thead><tr><th>#</th><th>Spiller</th><th>Kamp</th><th>Sett</th></tr></thead>'
       + '<tbody>' + rows + '</tbody>'
@@ -1647,11 +1647,11 @@ function visGruppe(g, hentNy) {
       var erMeg = s.navn.toLowerCase().indexOf(navnLower) !== -1;
       return '<tr class="' + (erMeg ? 'meg' : '') + '">'
         + '<td class="pos">' + esc(s.plass || '') + '</td>'
-        + '<td>' + esc(s.navn) + (s.klubb ? '<br><span style="font-size:10px;color:#888">' + esc(s.klubb) + '</span>' : '') + '</td>'
+        + '<td>' + esc(s.navn) + (s.klubb ? '<br><span style="font-size:10px;color:var(--dempet)">' + esc(s.klubb) + '</span>' : '') + '</td>'
         + '<td class="score">' + (s.poeng ? esc(s.poeng) + 'p' : '') + '</td>'
         + '</tr>';
     }).join('');
-    return '<div style="font-size:10px;color:#888;margin:10px 0 4px;text-transform:uppercase;letter-spacing:.05em">Sluttresultat</div>'
+    return '<div style="font-size:10px;color:var(--dempet);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.05em">Sluttresultat</div>'
       + '<table class="sk-gruppe-tabell">'
       + '<thead><tr><th>#</th><th>Spiller</th><th>Poeng</th></tr></thead>'
       + '<tbody>' + rows + '</tbody>'
@@ -1846,13 +1846,13 @@ function visLive(tournamentNavn, modus, ider) {
     + '<button class="sk-live-refresh-btn" id="sk-live-refresh" onclick="oppdaterLive(\'' + escAttrJs(tournamentNavn) + '\')">↻</button>'
     + '<button class="sk-gruppe-xbtn" onclick="lukkLive()">✕</button>'
     + '</div>'
-    + '<div id="sk-live-innhold" style="font-size:12px;color:#888;text-align:center;padding:20px">Laster...</div>'
+    + '<div id="sk-live-innhold" style="font-size:12px;color:var(--dempet);text-align:center;padding:20px">Laster...</div>'
     + '</div>';
   document.body.appendChild(overlay);
 
   cup2000LiveApi(tournamentNavn).then(renderLiveInnhold).catch(function() {
     var innhold = document.getElementById('sk-live-innhold');
-    if (innhold) innhold.innerHTML = '<div style="color:#e94560;font-size:12px;text-align:center;padding:16px">Kunne ikke hente data</div>';
+    if (innhold) innhold.innerHTML = '<div style="color:var(--rod);font-size:12px;text-align:center;padding:16px">Kunne ikke hente data</div>';
   });
 }
 
@@ -1876,7 +1876,7 @@ function renderResultater(innhold, data) {
   var idag = String(naa.getDate()).padStart(2, '0') + '-' + String(naa.getMonth() + 1).padStart(2, '0');
   var res = data && data.resultater ? data.resultater : [];
   if (!res.length) {
-    innhold.innerHTML = '<div style="color:#888;font-size:12px;text-align:center;padding:16px">Ingen resultater ennå' + liveKildeInfo(data, 'lr=1') + '</div>';
+    innhold.innerHTML = '<div style="color:var(--dempet);font-size:12px;text-align:center;padding:16px">Ingen resultater ennå' + liveKildeInfo(data, 'lr=1') + '</div>';
     return;
   }
   function navn(sp) { return (sp || []).map(function(s) { return esc(s.navn); }).join(' / '); }
@@ -1903,7 +1903,7 @@ function renderLiveInnhold(data) {
   if (_liveModus === 'resultater') { renderResultater(innhold, data); return; }
   var kamper = data && data.kamper ? data.kamper : [];
   if (!kamper.length) {
-    innhold.innerHTML = '<div style="color:#888;font-size:12px;text-align:center;padding:16px">Ingen kamper tilgjengelig' + liveKildeInfo(data, 'o=1') + '</div>';
+    innhold.innerHTML = '<div style="color:var(--dempet);font-size:12px;text-align:center;padding:16px">Ingen kamper tilgjengelig' + liveKildeInfo(data, 'o=1') + '</div>';
     return;
   }
 
@@ -1963,12 +1963,12 @@ function oppdaterLive(tournamentNavn) {
   var btn = document.getElementById('sk-live-refresh');
   if (btn) { btn.textContent = '↻'; btn.disabled = true; }
   var innhold = document.getElementById('sk-live-innhold');
-  if (innhold) innhold.innerHTML = '<div style="font-size:12px;color:#888;text-align:center;padding:20px">Laster...</div>';
+  if (innhold) innhold.innerHTML = '<div style="font-size:12px;color:var(--dempet);text-align:center;padding:20px">Laster...</div>';
   cup2000LiveApi(tournamentNavn, true).then(function(data) {
     renderLiveInnhold(data);
     if (btn) { btn.disabled = false; }
   }).catch(function() {
-    if (innhold) innhold.innerHTML = '<div style="color:#e94560;font-size:12px;text-align:center;padding:16px">Kunne ikke hente data</div>';
+    if (innhold) innhold.innerHTML = '<div style="color:var(--rod);font-size:12px;text-align:center;padding:16px">Kunne ikke hente data</div>';
     if (btn) btn.disabled = false;
   });
 }
@@ -2160,7 +2160,7 @@ function aapneDeltakere(klasser, start, tittel, modus) {
     + '<button class="sk-gruppe-xbtn" onclick="lukkDeltakere()">\u2715</button>'
     + '</div>'
     + velger
-    + '<div id="sk-delt-innhold" style="font-size:12px;color:#888;text-align:center;padding:20px">Laster...</div>'
+    + '<div id="sk-delt-innhold" style="font-size:12px;color:var(--dempet);text-align:center;padding:20px">Laster...</div>'
     + '</div>';
   document.body.appendChild(overlay);
   lastDeltakere(start);
@@ -2169,20 +2169,20 @@ function aapneDeltakere(klasser, start, tittel, modus) {
 function lastDeltakere(klasseId) {
   var innhold = document.getElementById('sk-delt-innhold');
   if (!innhold) return;
-  innhold.innerHTML = '<div style="font-size:12px;color:#888;text-align:center;padding:20px">Laster...</div>';
+  innhold.innerHTML = '<div style="font-size:12px;color:var(--dempet);text-align:center;padding:20px">Laster...</div>';
   var res = _deltModus === 'res';
   (res ? resultatlisteApi(klasseId) : deltakereApi(klasseId)).then(function(grener) {
     var el = document.getElementById('sk-delt-innhold');
     if (el) el.innerHTML = res ? renderResultatliste(grener) : renderDeltakere(grener);
   }).catch(function() {
     var el = document.getElementById('sk-delt-innhold');
-    if (el) el.innerHTML = '<div style="color:#e94560;font-size:12px;text-align:center;padding:16px">Kunne ikke hente '
+    if (el) el.innerHTML = '<div style="color:var(--rod);font-size:12px;text-align:center;padding:16px">Kunne ikke hente '
       + (res ? 'resultater' : 'deltakere') + '</div>';
   });
 }
 
 function renderDeltakere(grener) {
-  if (!grener.length) return '<div style="color:#888;font-size:12px;text-align:center;padding:16px">Ingen påmeldte i denne klassen</div>';
+  if (!grener.length) return '<div style="color:var(--dempet);font-size:12px;text-align:center;padding:16px">Ingen påmeldte i denne klassen</div>';
   var html = '';
   for (var i = 0; i < grener.length; i++) {
     var g = grener[i];
@@ -2214,7 +2214,7 @@ function renderDeltakere(grener) {
 }
 
 function renderResultatliste(grener) {
-  if (!grener.length) return '<div style="color:#888;font-size:12px;text-align:center;padding:16px">Resultatene er ikke publisert for denne klassen ennå</div>';
+  if (!grener.length) return '<div style="color:var(--dempet);font-size:12px;text-align:center;padding:16px">Resultatene er ikke publisert for denne klassen ennå</div>';
   var html = '';
   grener.forEach(function(g) {
     html += '<div class="sk-live-seksjon">' + esc(g.disiplin) + '</div>';
@@ -2272,7 +2272,7 @@ function leggTilProgramKnapp(sec, t) {
   if (!_turProgram[t.tournamentId]) _turProgram[t.tournamentId] = { ider: [], navn: t.navn || '', mine: t.registreringer || [] };
   var btn = document.createElement('button');
   btn.className = 'sk-live-btn sk-prog-knapp';
-  btn.textContent = '📅 Program';
+  btn.textContent = 'Program';
   btn.onclick = function() { visProgram(t.tournamentId); };
   var delt = sec.querySelector('.sk-sek-banner button[onclick^="visDeltakere("]');
   if (delt) { delt.parentNode.replaceChild(btn, delt); return; }
@@ -2296,7 +2296,7 @@ function aapneProgram(ider, tittel, mine) {
   overlay.onclick = function(e) { if (e.target === overlay) lukkProgram(); };
   overlay.innerHTML = '<div class="sk-gruppe-panel sk-live-panel">'
     + '<div class="sk-gruppe-hdr">'
-    + '<span class="sk-gruppe-tittel">📅 Program</span>'
+    + '<span class="sk-gruppe-tittel">Program</span>'
     + '<button class="sk-live-refresh-btn" onclick="lastProgramKlasse(true)" title="Oppdater">↻</button>'
     + '<button class="sk-gruppe-xbtn" onclick="lukkProgram()">✕</button>'
     + '</div>'
@@ -2328,7 +2328,7 @@ function aapneProgram(ider, tittel, mine) {
     }, 60000);
   }).catch(function() {
     var el = document.getElementById('sk-prog-innhold');
-    if (el) el.innerHTML = '<span style="color:#e94560">Kunne ikke hente programmet</span>';
+    if (el) el.innerHTML = '<span style="color:var(--rod)">Kunne ikke hente programmet</span>';
   });
 }
 
@@ -2381,7 +2381,7 @@ function lastProgramKlasse(fersk, stille) {
   }).catch(function() {
     if (stille) return;
     var el = document.getElementById('sk-prog-innhold');
-    if (el) el.innerHTML = '<span style="color:#e94560">Kunne ikke hente kampene</span>';
+    if (el) el.innerHTML = '<span style="color:var(--rod)">Kunne ikke hente kampene</span>';
   });
 }
 
@@ -2600,7 +2600,7 @@ function visTerminliste() {
     + '<button class="sk-gruppe-xbtn" onclick="lukkTerminliste()">✕</button>'
     + '</div>'
     + '<div class="sk-termin-filtre">' + valg(ALDERSKLASSER, 'sk-termin-alder') + valg(KRETSER, 'sk-termin-krets') + '</div>'
-    + '<div id="sk-termin-innhold" style="font-size:12px;color:#888;text-align:center;padding:20px">Laster...</div>'
+    + '<div id="sk-termin-innhold" style="font-size:12px;color:var(--dempet);text-align:center;padding:20px">Laster...</div>'
     + '</div>';
   document.body.appendChild(overlay);
   var pref = terminPref();
@@ -2623,7 +2623,7 @@ function lastTerminliste() {
   if (!innhold) return;
   var alder = (document.getElementById('sk-termin-alder') || {}).value || '0';
   var krets = (document.getElementById('sk-termin-krets') || {}).value || '';
-  innhold.innerHTML = '<div style="font-size:12px;color:#888;text-align:center;padding:20px">Laster...</div>';
+  innhold.innerHTML = '<div style="font-size:12px;color:var(--dempet);text-align:center;padding:20px">Laster...</div>';
   terminlisteApi(alder, krets).then(function(grupper) {
     var el = document.getElementById('sk-termin-innhold');
     if (!el) return;
@@ -2636,12 +2636,12 @@ function lastTerminliste() {
     if (seksjon && panel) panel.scrollTop += seksjon.getBoundingClientRect().top - panel.getBoundingClientRect().top;
   }).catch(function() {
     var el = document.getElementById('sk-termin-innhold');
-    if (el) el.innerHTML = '<div style="color:#e94560;font-size:12px;text-align:center;padding:16px">Kunne ikke hente terminlista</div>';
+    if (el) el.innerHTML = '<div style="color:var(--rod);font-size:12px;text-align:center;padding:16px">Kunne ikke hente terminlista</div>';
   });
 }
 
 function renderTerminliste(grupper) {
-  if (!grupper.length) return '<div style="color:#888;font-size:12px;text-align:center;padding:16px">Ingen turneringer</div>';
+  if (!grupper.length) return '<div style="color:var(--dempet);font-size:12px;text-align:center;padding:16px">Ingen turneringer</div>';
   var html = '';
   for (var i = 0; i < grupper.length; i++) {
     html += '<div class="sk-live-seksjon" data-mnd="' + esc(grupper[i].maaned) + '">' + esc(grupper[i].maaned) + '</div>';
@@ -2835,7 +2835,7 @@ function visH2H(motId, motNavn) {
     + '<span class="sk-gruppe-tittel">H2H: ' + esc(SN) + ' – ' + esc(motNavn) + '</span>'
     + '<button class="sk-gruppe-xbtn" onclick="lukkH2H()">✕</button>'
     + '</div>'
-    + '<div id="sk-h2h-innhold" style="font-size:12px;color:#888;text-align:center;padding:20px">Henter historikk…</div>'
+    + '<div id="sk-h2h-innhold" style="font-size:12px;color:var(--dempet);text-align:center;padding:20px">Henter historikk…</div>'
     + '</div>';
   document.body.appendChild(overlay);
 
@@ -2845,14 +2845,14 @@ function visH2H(motId, motNavn) {
     innhold.innerHTML = renderH2H(data, motNavn);
   }).catch(function() {
     var innhold = document.getElementById('sk-h2h-innhold');
-    if (innhold) innhold.innerHTML = '<div style="color:#e94560;font-size:12px;text-align:center;padding:16px">Kunne ikke hente historikk</div>';
+    if (innhold) innhold.innerHTML = '<div style="color:var(--rod);font-size:12px;text-align:center;padding:16px">Kunne ikke hente historikk</div>';
   });
 }
 
 function renderH2H(data, motNavn) {
   if (!data.kamper.length) {
     var periode = data.fraSesong + '/' + String(data.fraSesong + 1).slice(2) + ' – ' + data.tilSesong + '/' + String(data.tilSesong + 1).slice(2);
-    return '<div style="color:#888;font-size:12px;text-align:center;padding:16px">Ingen tidligere kamper mot ' + esc(motNavn)
+    return '<div style="color:var(--dempet);font-size:12px;text-align:center;padding:16px">Ingen tidligere kamper mot ' + esc(motNavn)
       + '<br><span style="font-size:10px">Sjekket sesongene ' + esc(periode) + '</span></div>';
   }
   var seire = 0, tap = 0;
@@ -2897,7 +2897,7 @@ function visResultater() {
     + '</div>'
     + '<div id="sk-resh-sum"></div>'
     + '<div id="sk-resh-liste"></div>'
-    + '<div id="sk-resh-mer" style="font-size:12px;color:#888;text-align:center;padding:16px">Henter resultater…</div>'
+    + '<div id="sk-resh-mer" style="font-size:12px;color:var(--dempet);text-align:center;padding:16px">Henter resultater…</div>'
     + '</div>';
   document.body.appendChild(overlay);
   _res = { pid: String(SI), sesong: parseInt(String(SS).slice(3)), klasser: [], vist: 0, seire: 0, tap: 0, turneringer: 0 };
@@ -2961,7 +2961,7 @@ function lastFlereResultater() {
       else mer.innerHTML = st.turneringer ? '' : 'Ingen resultater funnet';
     });
   }).catch(function() {
-    if (mer && st === _res) mer.innerHTML = '<span style="color:#e94560">Kunne ikke hente resultater</span>';
+    if (mer && st === _res) mer.innerHTML = '<span style="color:var(--rod)">Kunne ikke hente resultater</span>';
   });
 }
 
@@ -3040,7 +3040,7 @@ function hent() {
     if (data.error || !data.playerid) {
       sett('Fant ikke spiller: ' + SN + ' / ' + SK);
       btn.disabled = false;
-      btn.textContent = '🔍 Søk';
+      btn.textContent = 'Søk';
       return;
     }
     SI = data.playerid;
@@ -3078,7 +3078,7 @@ function hent() {
   }).finally(function() {
     if (gen === _hentGen) {
       btn.disabled = false;
-      btn.textContent = '🔍 Søk';
+      btn.textContent = 'Søk';
     }
   });
 }

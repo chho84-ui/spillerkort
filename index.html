@@ -9,11 +9,14 @@
 <link rel="icon" type="image/png" href="logo.png">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="theme-color" content="#16213e">
+<meta name="theme-color" content="#2A3447">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Goodminton">
-<link rel="stylesheet" href="style.css?v=39">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css?v=40">
 <!-- Firebase -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
@@ -23,8 +26,7 @@
 
 <div id="topbar">
   <div id="topbar-main">
-    <h1><img class="logo" src="logo.png" alt="" width="24" height="24">Goodminton</h1>
-    <div class="tagline">goodminton.no — ranking, kamper og resultater</div>
+    <h1 class="gm-merke"><span role="img" aria-label="Goodminton">goodm<span class="gm-i">ı<svg class="gm-ball" viewBox="0 0 30 30" aria-hidden="true"><path d="M10.5 21 4 4h22l-6.5 17Z" fill="currentColor" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="15" cy="24.5" r="5" fill="currentColor"/></svg></span>nton</span></h1>
   </div>
   <div id="auth-area">
     <button id="login-btn" onclick="loggInn()" style="display:none">Logg inn</button>
@@ -54,11 +56,11 @@
       <div id="ac-dropdown" class="ac-dropdown" style="display:none"></div>
     </div>
   </label>
-  <label id="klubb-label">Klubb <span style="color:#555;font-weight:normal">(valgfritt)</span>
+  <label id="klubb-label"><span>Klubb <span style="color:var(--dempet);font-weight:normal">(valgfritt)</span></span>
     <input id="f-klubb" type="text" placeholder="Sotra" autocomplete="off">
   </label>
-  <button id="hent-btn" onclick="hent()">🔍 Søk</button>
-  <button id="termin-btn" onclick="visTerminliste()">📅 Terminliste</button>
+  <button id="hent-btn" onclick="hent()">Søk</button>
+  <button id="termin-btn" onclick="visTerminliste()">Terminliste</button>
 </div>
 
 <div id="auth-modal" style="display:none">
@@ -93,7 +95,7 @@
   <div class="sk-status" id="st">Skriv inn et navn og trykk Søk.</div>
 </div>
 
-<script src="app.js?v=53"></script>
+<script src="app.js?v=54"></script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
 <!-- Cloudflare Web Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "6f3f2a277b9b4779b45a8e9281fdb684"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
