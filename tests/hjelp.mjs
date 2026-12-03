@@ -133,7 +133,8 @@ export function lesKort(page) {
         mnd: t(sec.querySelector('.sk-dato-mnd')),
         status: t(sec.querySelector('.sk-tur-pill')),
         arrangor: t(sec.querySelector('.sk-tur-arr')),
-        knapper: Array.from(sec.querySelectorAll('.sk-banner-knapper button, .sk-banner-knapper a')).map(t),
+        faner: Array.from(sec.querySelectorAll('.sk-faner .sk-fane')).map(t),
+        aktivFane: t(sec.querySelector('.sk-fane[aria-selected="true"]')),
         sted: t(sec.querySelector('.sk-tur-sted a')),
         sluttresultat: innhold ? t(innhold.querySelector('.sk-sluttres, [id^="sk-kl-past-"]')) : '',
         grener
