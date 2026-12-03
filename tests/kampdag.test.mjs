@@ -212,3 +212,17 @@ describe('Spillerens navn', () => {
     }
   });
 });
+
+describe('Rankingboksene', () => {
+  it('er kompakte: kort navn (alder, gren, nivå), fire per rad, fullt navn i title', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
+    const bokser = await page.$$eval('.sk-chip', (cs) => cs.map((c) => {
+      const r = c.getBoundingClientRect();
+      return { navn: c.querySelector('.r-d').textContent, plass: c.querySelector('.r-p').textContent, title: c.title, top: Math.round(r.top), hoyde: r.height };
+    }));
+    assert.deepEqual(bokser.map((b) => b.navn), ['U15 DS A', 'U15 DD A', 'U15 MD B', 'SEN DS D', 'U17 DS A']);
+    assert.deepEqual(bokser.map((b) => b.plass), ['#14', '#9', '#21', '#404', '#31']);
+    assert.match(bokser[2].title, /^U15 Mixeddouble Damer B/);
+    assert.equal(new Set(bokser.slice(0, 4).map((b) => b.top)).size, 1, 'de fire første står på samme rad');
+    assert.ok(bokser.every((b) => b.hoyde <= 60), 'boksene er høyst 60 px høye: ' + bokser.map((b) => b.hoyde).join(', '));
+  }));
+});

@@ -143,10 +143,13 @@ export function lagWorker(naa) {
       const data = body.data || {};
       switch (body.method) {
         case 'GetPlayerProfile':
+          // Portalens format: «U15 Damesingel» (norsk -singel) og nivået i egen kolonne.
           return { d: { Html: '<table>'
-            + '<tr><td><a href="/NBF/Ranglister/#1">Damesingle U15</a></td><td></td><td>U15 A</td><td>14</td></tr>'
-            + '<tr><td><a href="/NBF/Ranglister/#2">Damedouble U15</a></td><td></td><td>U15 A</td><td>9</td></tr>'
-            + '<tr><td><a href="/NBF/Ranglister/#3">Mixeddouble U15</a></td><td></td><td>U15 B</td><td>21</td></tr></table>' } };
+            + '<tr><td><a href="/NBF/Ranglister/#1">U15 Damesingel</a></td><td></td><td>A</td><td>14</td></tr>'
+            + '<tr><td><a href="/NBF/Ranglister/#2">U15 Damedouble</a></td><td></td><td>A</td><td>9</td></tr>'
+            + '<tr><td><a href="/NBF/Ranglister/#3">U15 Mixeddouble Damer</a></td><td></td><td>B</td><td>21</td></tr>'
+            + '<tr><td><a href="/NBF/Ranglister/#4">SEN Damesingel</a></td><td></td><td>D</td><td>404</td></tr>'
+            + '<tr><td><a href="/NBF/Ranglister/#5">U17 Damesingel</a></td><td></td><td>A</td><td>31</td></tr></table>' } };
         case 'GetSeasonPlan':
           return { d: { Html: terminlisteHtml() } };
         case 'SearchRegistrationsByClass':

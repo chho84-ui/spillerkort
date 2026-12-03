@@ -44,12 +44,12 @@ button, .sk-mot-link, .sk-chip, .ac-item, .sk-fav-rad, .sk-btn { touch-action: m
 .sk-status { color: var(--dempet); font-style: italic; padding: 8px 0; font-size: 13px; text-align: center; }
 .sk-sek { margin-bottom: 12px; }
 .sk-sek h3 { font-family: var(--tittel); font-size: 18px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; color: var(--tekst); padding: 4px 2px; margin: 0 0 8px; }
-.sk-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-.sk-chip { background: var(--flate); border: 1px solid var(--linje); border-radius: 14px; padding: 12px; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 1px; }
+.sk-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+@media (max-width: 340px) { .sk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.sk-chip { background: var(--flate); border: 1px solid var(--linje); border-radius: 12px; padding: 7px 9px 6px; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 0; min-width: 0; }
 .sk-chip:hover { border-color: var(--kant); }
-.sk-chip .r-d { font-size: 12px; color: var(--tekst2); }
-.sk-chip .r-k { font-size: 11px; color: var(--dempet); }
-.sk-chip .r-p { font-family: var(--tittel); font-size: 28px; font-weight: 700; letter-spacing: -0.04em; color: var(--tekst); line-height: 1.15; }
+.sk-chip .r-d { font-size: 11px; font-weight: 600; color: var(--tekst2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-chip .r-p { font-family: var(--tittel); font-size: 20px; font-weight: 700; letter-spacing: -0.03em; color: var(--tekst); line-height: 1.2; }
 .sk-t { background: var(--flate); border: 1px solid var(--linje); border-radius: 18px; padding: 14px; margin-bottom: 12px; }
 .sk-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--linje); }
 .sk-t > .sk-row:first-child { border-top: none; padding-top: 2px; }
