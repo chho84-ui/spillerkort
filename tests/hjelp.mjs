@@ -16,7 +16,7 @@ window.firebase = {
   initializeApp: function(){},
   firestore: Object.assign(function(){ return { collection: colRef }; }, { FieldValue: { serverTimestamp: function(){ return null; } } }),
   auth: Object.assign(function(){ return {
-    onAuthStateChanged: function(cb){ setTimeout(function(){ cb(null); }, 0); },
+    onAuthStateChanged: function(cb){ setTimeout(function(){ cb(window.__testBruker || null); }, 0); },
     isSignInWithEmailLink: function(){ return false; },
     signOut: function(){ return Promise.resolve(); }
   }; }, { GoogleAuthProvider: function(){} })
@@ -38,9 +38,10 @@ export async function lukkNettleser() {
  * @param {string} o.naa      Lokal tid for klokka i nettleseren, f.eks. '2026-11-21T10:00:00'
  * @param {(sti: string, body: object) => any} o.worker  Falsk worker: svarer på /search, /api, /app, /cup2000 …
  * @param {number} [o.bredde] Viewport-bredde (mobil som standard)
+ * @param {object} [o.bruker]  Innlogget Firebase-bruker ({ displayName, email, photoURL, uid }); uten = ikke innlogget
  * @returns {{ page, kall: Array<{sti, body}>, feil: string[], lukk: () => Promise<void> }}
  */
-export async function aapneApp({ naa, worker, bredde = 390 }) {
+export async function aapneApp({ naa, worker, bredde = 390, bruker = null }) {
   const b = await nettleser();
   const ctx = await b.newContext({ viewport: { width: bredde, height: 844 }, locale: 'nb-NO', timezoneId: 'Europe/Oslo' });
   const kall = [];
@@ -75,6 +76,7 @@ export async function aapneApp({ naa, worker, bredde = 390 }) {
     if (u.hostname === 'static.cloudflareinsights.com') return route.fulfill({ contentType: 'text/javascript', body: '' });
     return route.abort();
   });
+  if (bruker) await ctx.addInitScript((u) => { window.__testBruker = u; }, bruker);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => feil.push('side: ' + e.message));
   page.on('dialog', (d) => d.dismiss());

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Goodminton</title>
+  <!-- Fjærball (30×30-enheter), skrå med korken ned, sentrert visuelt i bildet -->
+  <g transform="translate(290 284) scale(8.5) rotate(-35) translate(-15 -16.5)">
+    <path d="M10.5 21 4 4h22l-6.5 17Z" fill="none" stroke="#C6F24E" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M13 21 10.5 4M17 21l2.5-17M6.5 11h17" fill="none" stroke="#C6F24E" stroke-width="1.2"/>
+    <circle cx="15" cy="24.5" r="4.5" fill="#C6F24E"/>
+  </g>
+</svg>

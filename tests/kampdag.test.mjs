@@ -269,3 +269,54 @@ describe('Faner i turneringskortet', () => {
     assert.equal(await page.locator('body > .sk-gruppe-overlay').count(), 0, 'ikke over skjermen');
   }));
 });
+
+describe('Menylinja nederst', () => {
+  const meny = (page) => page.$$eval('#bunnmeny [data-meny]', (bs) => bs.map((b) => b.textContent.trim() + (b.getAttribute('aria-current') ? '*' : '')));
+
+  it('har Søk, Terminliste, Favoritter og Profil, med Søk valgt', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
+    assert.deepEqual(await meny(page), ['Søk*', 'Terminliste', 'Favoritter', 'Profil']);
+  }));
+
+  it('dekker ikke det siste turneringskortet', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const { kortBunn, menyTopp } = await page.evaluate(() => {
+      const kort = Array.from(document.querySelectorAll('#resultat .sk-t, #resultat .sk-fane-panel')).pop();
+      return { kortBunn: kort.getBoundingClientRect().bottom, menyTopp: document.getElementById('bunnmeny').getBoundingClientRect().top };
+    });
+    assert.ok(kortBunn <= menyTopp, `kortet slutter ${kortBunn}, menyen starter ${menyTopp}`);
+  }));
+
+  it('Terminliste åpnes og markeres, og Søk markeres igjen når den lukkes', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
+    await page.click('#bunnmeny [data-meny="termin"]');
+    await page.locator('#sk-termin-overlay').waitFor();
+    assert.deepEqual(await meny(page), ['Søk', 'Terminliste*', 'Favoritter', 'Profil']);
+    await page.click('#bunnmeny [data-meny="sok"]');
+    assert.equal(await page.locator('#sk-termin-overlay').count(), 0);
+    assert.deepEqual(await meny(page), ['Søk*', 'Terminliste', 'Favoritter', 'Profil']);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'f-navn', 'Søk setter markøren i navnefeltet');
+  }));
+
+  it('Favoritter og Profil ber om innlogging når man ikke er innlogget', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
+    await page.click('#bunnmeny [data-meny="fav"]');
+    assert.equal(await page.locator('#auth-modal').evaluate((m) => m.style.display), 'flex');
+    await page.evaluate(() => lukkAuthModal());
+    await page.click('#bunnmeny [data-meny="profil"]');
+    assert.equal(await page.locator('#auth-modal').evaluate((m) => m.style.display), 'flex');
+  }));
+
+  it('Profil viser navn, e-post og Logg ut når man er innlogget', async () => {
+    const naa = '2026-11-21T10:00:00';
+    const app = await aapneApp({ naa, worker: lagWorker(naa), bruker: { uid: 'u1', displayName: 'Kari Forelder', email: 'kari@example.com', photoURL: '' } });
+    try {
+      await app.page.waitForFunction(() => !!currentUser);
+      await app.page.click('#bunnmeny [data-meny="profil"]');
+      const p = app.page.locator('#sk-profil-overlay');
+      await p.waitFor();
+      assert.match(await p.textContent(), /Kari Forelder.*kari@example\.com.*Favoritter og historikk.*Terminliste.*Logg ut/);
+      assert.deepEqual(await meny(app.page), ['Søk', 'Terminliste', 'Favoritter', 'Profil*']);
+      assert.deepEqual(app.feil, []);
+    } finally {
+      await app.lukk();
+    }
+  });
+});
