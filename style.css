@@ -40,7 +40,7 @@ button, .sk-mot-link, .sk-chip, .ac-item, .sk-fav-rad, .sk-btn { touch-action: m
 #hent-btn:active { filter: brightness(.92); }
 #hent-btn:disabled { background: var(--hevet); color: var(--dempet); cursor: default; }
 
-#resultat { padding: 12px 16px; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+#resultat { padding: 12px 16px; padding-bottom: calc(96px + env(safe-area-inset-bottom)); } /* plass til menylinja */
 .sk-status { color: var(--dempet); font-style: italic; padding: 8px 0; font-size: 13px; text-align: center; }
 .sk-sek { margin-bottom: 12px; }
 .sk-sek h3 { font-family: var(--tittel); font-size: 18px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; color: var(--tekst); padding: 4px 2px; margin: 0 0 8px; }
@@ -181,8 +181,6 @@ a.sk-live-btn { display: inline-flex; align-items: center; justify-content: cent
 .sk-resl-plass { font-family: var(--tittel); min-width: 24px; text-align: center; color: var(--tekst); font-weight: 700; font-size: 16px; }
 .sk-resl-poeng { margin-left: auto; font-size: 12px; color: var(--tekst2); white-space: nowrap; }
 .sk-delt-xmakker { display: inline-block; font-size: 11px; font-weight: 600; color: var(--gul); border: 1px dashed var(--gul); border-radius: 999px; padding: 1px 8px; margin-top: 3px; }
-#termin-btn { width: 100%; background: var(--hevet); color: var(--tekst); border: 1px solid var(--kant); border-radius: 12px; padding: 13px; font-size: 14px; font-weight: 600; cursor: pointer; }
-#termin-btn:active { background: var(--linje); }
 .sk-termin-filtre { display: flex; gap: 8px; margin-bottom: 12px; }
 .sk-termin-filtre .sk-delt-velg { margin-bottom: 0; flex: 1; min-width: 0; }
 .sk-termin-rad { text-align: left; background: var(--hevet); border: 1px solid var(--linje); border-radius: 12px; padding: 12px; margin-bottom: 6px; }
@@ -300,3 +298,32 @@ a.sk-live-btn { display: inline-flex; align-items: center; justify-content: cent
 .hurtig-chip { flex-shrink: 0; background: var(--flate); border: 1px solid var(--linje); color: var(--tekst); border-radius: 999px; padding: 0 16px; min-height: 44px; font-size: 14px; cursor: pointer; white-space: nowrap; }
 .hurtig-chip:hover, .hurtig-chip:active { border-color: var(--aksent); color: var(--aksent); }
 .hurtig-chip-fav { border-color: rgba(255,198,107,.5); }
+
+/* ── Menylinja nederst ─────────────────────────────────────────────────── */
+#bunnmeny { position: fixed; left: 0; right: 0; bottom: 0; z-index: 250; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--flate); border-top: 1px solid var(--linje); padding: 4px max(8px, calc((100vw - 560px) / 2)) calc(6px + env(safe-area-inset-bottom)); }
+#bunnmeny button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; background: none; border: none; border-radius: 12px;
+  color: var(--dempet); font-size: 11px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#bunnmeny svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#bunnmeny button[aria-current="page"] { color: var(--aksent); }
+#bunnmeny button:active { background: var(--hevet); }
+#bunnmeny button:focus-visible { outline: 2px solid var(--aksent); outline-offset: -2px; }
+#user-info { background: none; border: none; padding: 0 4px; min-height: 44px; cursor: pointer; color: inherit; }
+#user-info #user-navn { display: none; }
+/* Profilpanelet */
+.sk-profil-hode { display: flex; align-items: center; gap: 14px; margin: 4px 0 16px; }
+.sk-profil-bilde { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; flex-shrink: 0; border: 1px solid var(--linje); }
+.sk-profil-initial { display: flex; align-items: center; justify-content: center; background: var(--hevet); font-family: var(--tittel); font-size: 24px; font-weight: 700; }
+.sk-profil-navn { font-family: var(--tittel); font-size: 20px; font-weight: 600; }
+.sk-profil-epost { font-size: 13px; color: var(--tekst2); margin-top: 2px; overflow-wrap: anywhere; }
+.sk-profil-rad { width: 100%; display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding: 0 16px; margin-bottom: 8px;
+  background: var(--hevet); border: 1px solid var(--linje); border-radius: 12px; color: var(--tekst); font-size: 15px; font-weight: 600; cursor: pointer; }
+.sk-profil-rad span:last-child { color: var(--dempet); }
+.sk-profil-ut { justify-content: center; color: var(--rod); background: none; margin-top: 8px; }
+.sk-profil-rad.sk-profil-ut span { color: var(--rod); }
+/* Menylinja ligger over panelenes bakgrunn (z-index 200), så man kan bytte rett fra et åpent panel.
+   Panelene (bunnark) legges derfor rett over menylinja. Innloggingsvinduet (300) ligger over alt. */
+.sk-gruppe-overlay { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
+.sk-gruppe-overlay .sk-gruppe-panel { padding-bottom: 16px; max-height: calc(100vh - 90px - env(safe-area-inset-bottom)); }
+.sk-gruppe-overlay.sk-fane-innebygd { padding-bottom: 0; }
+.sk-fane-innebygd .sk-gruppe-panel { max-height: 70vh; }

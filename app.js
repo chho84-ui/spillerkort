@@ -24,7 +24,8 @@ auth.onAuthStateChanged(function(user) {
   var userInfo = document.getElementById('user-info');
   if (user) {
     loginBtn.style.display = 'none';
-    userInfo.style.display = 'flex';
+    // Profilbildet øverst (trykk åpner Profil); uten bilde holder Profil i menylinja.
+    userInfo.style.display = user.photoURL ? 'flex' : 'none';
     var avatar = document.getElementById('user-avatar');
     if (user.photoURL) {
       avatar.src = user.photoURL;
@@ -226,8 +227,62 @@ function loggInnGoogle() {
   auth.signInWithPopup(provider).catch(function(e) { console.error(e); });
 }
 
+// ── Menylinja nederst ─────────────────────────────────────────────────────
+// Søk / Terminliste / Favoritter / Profil. Terminliste, Favoritter og Profil åpner de vanlige
+// panelene; knappen for panelet som er åpent er markert (aria-current), ellers Søk.
+var MENY_PANELER = { termin: 'sk-termin-overlay', fav: 'sk-fav-overlay', profil: 'sk-profil-overlay' };
+
+function lukkMenyPaneler() {
+  Object.keys(MENY_PANELER).forEach(function(k) { var el = document.getElementById(MENY_PANELER[k]); if (el) el.remove(); });
+}
+
+function oppdaterMeny() {
+  var aktiv = 'sok';
+  Object.keys(MENY_PANELER).forEach(function(k) { if (document.getElementById(MENY_PANELER[k])) aktiv = k; });
+  document.querySelectorAll('#bunnmeny [data-meny]').forEach(function(b) {
+    if (b.getAttribute('data-meny') === aktiv) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+}
+
+function menySok() {
+  lukkMenyPaneler();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  var felt = document.getElementById('f-navn');
+  if (felt) felt.focus({ preventScroll: true });
+}
+function menyTerminliste() { lukkMenyPaneler(); visTerminliste(); }
+function menyFavoritter() { visFavoritter(); }
+function menyProfil() { if (!currentUser) { loggInn(); return; } visProfil(); }
+
+function visProfil() {
+  if (!currentUser) { loggInn(); return; }
+  lukkMenyPaneler();
+  var u = currentUser;
+  var navn = u.displayName || (u.email ? u.email.split('@')[0] : 'Innlogget');
+  var overlay = document.createElement('div');
+  overlay.className = 'sk-gruppe-overlay';
+  overlay.id = 'sk-profil-overlay';
+  overlay.onclick = function(e) { if (e.target === overlay) overlay.remove(); };
+  overlay.innerHTML = '<div class="sk-gruppe-panel">'
+    + '<div class="sk-gruppe-hdr"><span class="sk-gruppe-tittel">Profil</span>'
+    + '<button class="sk-gruppe-xbtn" aria-label="Lukk" onclick="document.getElementById(\'sk-profil-overlay\').remove()">✕</button></div>'
+    + '<div class="sk-profil-hode">'
+    + (u.photoURL ? '<img class="sk-profil-bilde" src="' + esc(u.photoURL) + '" alt="" referrerpolicy="no-referrer">' : '<div class="sk-profil-bilde sk-profil-initial">' + esc(navn.charAt(0).toUpperCase()) + '</div>')
+    + '<div><div class="sk-profil-navn">' + esc(navn) + '</div>' + (u.email ? '<div class="sk-profil-epost">' + esc(u.email) + '</div>' : '') + '</div>'
+    + '</div>'
+    + '<button class="sk-profil-rad" onclick="visFavoritter()"><span>Favoritter og historikk</span><span aria-hidden="true">→</span></button>'
+    + '<button class="sk-profil-rad" onclick="menyTerminliste()"><span>Terminliste</span><span aria-hidden="true">→</span></button>'
+    + '<button class="sk-profil-rad sk-profil-ut" onclick="loggUt()"><span>Logg ut</span></button>'
+    + '</div>';
+  document.body.appendChild(overlay);
+}
+
+if (typeof MutationObserver !== 'undefined') {
+  new MutationObserver(oppdaterMeny).observe(document.body, { childList: true });
+}
+
 function loggUt() {
-  if (confirm('Vil du logge ut?')) auth.signOut();
+  if (confirm('Vil du logge ut?')) { auth.signOut(); lukkMenyPaneler(); }
 }
 
 // ── Preferanser ──────────────────────────────────────────────────────────
@@ -359,11 +414,12 @@ function oppdaterStjerneknapp() {
 
 function visFavoritter() {
   if (!currentUser) { loggInn(); return; }
+  lukkMenyPaneler();
   var overlay = document.createElement('div');
   overlay.className = 'sk-gruppe-overlay';
   overlay.id = 'sk-fav-overlay';
   overlay.innerHTML = '<div class="sk-gruppe-panel">'
-    + '<div class="sk-gruppe-hdr"><span class="sk-gruppe-tittel">⭐ Favoritter</span>'
+    + '<div class="sk-gruppe-hdr"><span class="sk-gruppe-tittel">Favoritter</span>'
     + '<button class="sk-gruppe-xbtn" onclick="document.getElementById(\'sk-fav-overlay\').remove()">×</button></div>'
     + '<div id="sk-fav-liste"><div style="color:var(--dempet);font-size:12px;text-align:center;padding:16px">Laster...</div></div>'
     + '<div style="margin-top:12px;font-size:11px;color:var(--dempet);text-transform:uppercase;letter-spacing:.05em">Historikk</div>'
