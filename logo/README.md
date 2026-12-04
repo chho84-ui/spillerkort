@@ -2,6 +2,10 @@
 
 | Fil | Bruk |
 |-----|------|
+| `goodminton-profilbilde-adresse-1024.png` | Profilbilde med adressen: fjærballen over «goodminton.no». Alt ligger innenfor sirkelen |
+| `goodminton-logo-adresse-mork-bakgrunn.png` | «goodminton.no» på mørk bakgrunn (2800×800) |
+| `goodminton-logo-adresse-transparent-lys-tekst.png` / `-mork-tekst.png` | «goodminton.no» uten bakgrunn |
+| `goodminton-banner-adresse-1500x420.png` | Banner med adressen |
 | `goodminton-profilbilde-1024.png` | Profilbilde i apper (Spond, Facebook, Instagram …). Fjærballen er sentrert, så den tåler å bli klippet til en sirkel |
 | `goodminton-ikon.svg` | Samme som profilbildet, som vektor |
 | `goodminton-ikon-transparent-1024.png` / `.svg` | Bare fjærballen, uten bakgrunn |
