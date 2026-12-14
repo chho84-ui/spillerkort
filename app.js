@@ -675,25 +675,38 @@ function hentRanking() {
   });
 }
 
+// Terminlista for én sesong (seasonid «200<år>», august–juli) mellom to datoer «dd.mm.åååå».
+function hentSesongplan(sesong, fra, til) {
+  return api('GetSeasonPlan', {
+    seasonid: sesong, regionids: null, agegroupids: null, classids: null,
+    strfrom: fra, strto: til,
+    strweekno: '', strweekno2: '', georegionids: null,
+    clubid: '', disciplines: null, playerid: null,
+    birthdate: null, age: null, points: null, gender: null,
+    publicseasonplan: true, showleague: false,
+    selectclientfunction: 'SeasonPlan.SelectTournament', page: 0
+  }).then(function(res) { return String((res.d && (res.d.html || res.d.Html)) || res.d || ''); });
+}
+
 function finnTurneringer() {
   var now = new Date();
   var fraDate = new Date(now);
   fraDate.setDate(fraDate.getDate() - 28);
   var dd = String(fraDate.getDate()).padStart(2, '0');
   var mm = String(fraDate.getMonth() + 1).padStart(2, '0');
-  var yyyy = now.getFullYear();
-  var fra = dd + '.' + mm + '.' + yyyy;
+  // Året til fra-datoen, ikke dagens: 10. januar gir 13.12 i fjor.
+  var fra = dd + '.' + mm + '.' + fraDate.getFullYear();
+  // Hele resten av sesongen (til 31. juli), ikke bare ut året – ellers forsvant alt etter nyttår.
+  var sesongAar = parseInt(String(SS).slice(3));
+  var planer = [hentSesongplan(SS, fra, '31.07.' + (sesongAar + 1))];
+  // Fra mai: også neste sesong (august og utover), som man melder seg på til før sommeren.
+  if (now.getMonth() >= 4 && now.getMonth() < 6) {
+    planer.push(hentSesongplan('200' + (sesongAar + 1), '01.08.' + (sesongAar + 1), '31.07.' + (sesongAar + 2))
+      .catch(function() { return ''; }));  // neste sesong er kanskje ikke publisert ennå
+  }
 
-  return api('GetSeasonPlan', {
-    seasonid: SS, regionids: null, agegroupids: null, classids: null,
-    strfrom: fra, strto: '31.12.' + yyyy,
-    strweekno: '', strweekno2: '', georegionids: null,
-    clubid: '', disciplines: null, playerid: null,
-    birthdate: null, age: null, points: null, gender: null,
-    publicseasonplan: true, showleague: false,
-    selectclientfunction: 'SeasonPlan.SelectTournament', page: 0
-  }).then(function(res) {
-    var html = String((res.d && (res.d.html || res.d.Html)) || res.d || '');
+  return Promise.all(planer).then(function(svar) {
+    var html = svar.join('');
     var kmap = {};
     var re = /SeasonPlan\.SelectTournament\((\d+),\s*(\d+)\)/g;
     var m;

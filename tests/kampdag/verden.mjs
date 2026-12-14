@@ -16,6 +16,11 @@
 //  T3 Bergen Open 2026, 14.–15. nov (ferdig forrige helg). Damesingle U15 A, 2. plass.
 //  T4 Fana Cup, 12.–13. des – ikke påmeldt (skal ikke vises).
 //  T5 Os Open, 31. okt–1. nov – ferdig for mer enn 7 dager siden (skal ikke vises). Går over månedsskiftet.
+//  T6 Nyttårscup 2027, 9.–10. jan – etter nyttår, men samme sesong (2026/27). Damesingle U15 A.
+//  T7 Sesongstart 2027, 14.–15. aug 2027 – neste sesong (2027/28). Damesingle U17 A.
+//
+// Terminlista (GetSeasonPlan) filtreres som hos portalen: på sesong (seasonid «200<år>», august–juli) og på
+// strfrom/strto når de er satt.
 
 export const SPILLER = { id: '9001', navn: 'Emma Testesen', klubb: 'Testklubb' };
 const NORA = { id: '9002', navn: 'Nora Makker', klubb: 'Testklubb' };
@@ -34,8 +39,15 @@ export const TURNERINGER = [
   { tid: 5004, navn: 'Fana: Fana Cup', uke: 50, dager: `12.${NB}13.`, frist: '28.11.2026',
     klasser: [{ id: 5401, navn: 'U15 A' }] },
   { tid: 5005, navn: 'Os: Os Open', uke: 44, dager: `31.${NB}01.`, frist: '17.10.2026',
-    klasser: [{ id: 5501, navn: 'U15 A' }] }
+    klasser: [{ id: 5501, navn: 'U15 A' }] },
+  { tid: 5006, navn: 'Oslo: Nyttårscup 2027', uke: 1, dager: `09.${NB}10.`, frist: '20.12.2026',
+    klasser: [{ id: 5601, navn: 'U15 A' }] },
+  { tid: 5007, navn: 'Bergen: Sesongstart 2027', uke: 32, dager: `14.${NB}15.`, frist: '20.07.2027',
+    klasser: [{ id: 5701, navn: 'U17 A' }] }
 ];
+
+// Startdato per turnering – brukes til å filtrere terminlista som portalen gjør.
+const START = { 5001: '2026-11-21', 5002: '2026-11-28', 5003: '2026-11-14', 5004: '2026-12-12', 5005: '2026-10-31', 5006: '2027-01-09', 5007: '2027-08-14' };
 
 // Påmeldinger per turneringsklasse: gren → liste av par/spillere.
 const PAAMELDINGER = {
@@ -47,7 +59,9 @@ const PAAMELDINGER = {
   5201: { Damesingle: [[SPILLER]] },
   5301: { Damesingle: [[SPILLER]] },
   5401: { Damesingle: [[{ id: '9105', navn: 'Noen Andre', klubb: 'Fana' }]] },
-  5501: { Damesingle: [[SPILLER]] }
+  5501: { Damesingle: [[SPILLER]] },
+  5601: { Damesingle: [[SPILLER]] },
+  5701: { Damesingle: [[SPILLER]] }
 };
 
 // Sluttresultater hos portalen (SearchTournamentResults)
@@ -90,8 +104,20 @@ function stedFor(kamp) {
 const ESC = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const spillerLenke = (s) => `<a href="/NBF/Spiller/VisSpiller/#${s.id}">${ESC(s.navn)}</a>, ${ESC(s.klubb)}`;
 
-function terminlisteHtml() {
-  const rader = TURNERINGER.map((t) => t.klasser.map((kl, i) =>
+// «dd.mm.åååå» → «åååå-mm-dd» (tom streng = ingen grense)
+const isoDato = (d) => { const m = String(d || '').match(/^(\d{2})\.(\d{2})\.(\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+
+function terminlisteHtml({ seasonid, strfrom, strto } = {}) {
+  const sesong = seasonid ? parseInt(String(seasonid).slice(3)) : null;
+  const fra = isoDato(strfrom), til = isoDato(strto);
+  const rader = TURNERINGER.filter((t) => {
+    const start = START[t.tid];
+    const [aar, mnd] = start.split('-').map(Number);
+    if (sesong !== null && (mnd >= 7 ? aar : aar - 1) !== sesong) return false;
+    if (fra && start < fra) return false;
+    if (til && start > til) return false;
+    return true;
+  }).map((t) => t.klasser.map((kl, i) =>
     `<tr class="row" onclick="SeasonPlan.SelectTournament(${t.tid}, ${kl.id})"><td></td><td class="week">${t.uke}</td>`
     + `<td class="date">${t.dager}</td><td class="title">${ESC(t.navn)}</td><td class="lastregistration">${t.frist}</td></tr>`).join('')).join('');
   return `<table class="dbfseasonplan">${rader}</table>`;
@@ -151,7 +177,7 @@ export function lagWorker(naa) {
             + '<tr><td><a href="/NBF/Ranglister/#4">SEN Damesingel</a></td><td></td><td>D</td><td>404</td></tr>'
             + '<tr><td><a href="/NBF/Ranglister/#5">U17 Damesingel</a></td><td></td><td>A</td><td>31</td></tr></table>' } };
         case 'GetSeasonPlan':
-          return { d: { Html: terminlisteHtml() } };
+          return { d: { Html: terminlisteHtml(data) } };
         case 'SearchRegistrationsByClass':
           return { d: { Html: paameldingHtml(data.tournamentclassid), ListTruncated: false } };
         case 'SearchTournamentResults':
