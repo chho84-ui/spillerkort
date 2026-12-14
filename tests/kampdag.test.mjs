@@ -46,7 +46,7 @@ const stedPaaDag = (g, dato) => g.steder.filter((s) => s.dato === dato).map((s) 
 describe('Søkeresultatet', () => {
   it('viser pågående, kommende og nylig spilte turneringer i riktig rekkefølge', () => kampdag('2026-11-21T10:00:00', ({ kort }) => {
     assert.deepEqual(kort.map((k) => k.tittel || k.overskrift),
-      ['Haugerud Cup 2026', 'Vestlandsmesterskapet 2026', 'Nylig spilt', 'Bergen Open 2026']);
+      ['Haugerud Cup 2026', 'Vestlandsmesterskapet 2026', 'Nyttårscup 2027', 'Nylig spilt', 'Bergen Open 2026']);
   }));
 
   it('tar ikke med turneringer uten påmelding eller som sluttet for mer enn 7 dager siden', () => kampdag('2026-11-21T10:00:00', ({ kort }) => {
@@ -319,4 +319,36 @@ describe('Menylinja nederst', () => {
       await app.lukk();
     }
   });
+});
+
+describe('Sesongen', () => {
+  it('turneringer etter nyttår er med – hele sesongen, ikke bare ut året', () => kampdag('2026-11-21T10:00:00', ({ kort, kall }) => {
+    const t = finn(kort, 'Nyttårscup 2027');
+    assert.equal(t.dager, '09–10');
+    assert.equal(t.mnd, 'jan');
+    assert.equal(t.status, 'Om 49 dager');
+    const plan = kall.find((k) => k.sti === '/api' && k.body.method === 'GetSeasonPlan');
+    assert.equal(plan.body.data.strto, '31.07.2027');
+  }));
+
+  it('tidlig i januar: fra-datoen får fjorårets år', () => kampdag('2027-01-08T10:00:00', ({ kort, kall }) => {
+    const plan = kall.find((k) => k.sti === '/api' && k.body.method === 'GetSeasonPlan');
+    assert.equal(plan.body.data.strfrom, '11.12.2026');
+    assert.equal(plan.body.data.seasonid, '2002026');
+    assert.equal(finn(kort, 'Nyttårscup 2027').status, 'I morgen');
+  }));
+
+  it('i juni: neste sesongs turneringer (august) er med', () => kampdag('2027-06-15T10:00:00', ({ kort, kall }) => {
+    const t = finn(kort, 'Sesongstart 2027');
+    assert.equal(t.mnd, 'aug');
+    assert.equal(t.status, 'Om 60 dager');
+    const sesonger = kall.filter((k) => k.sti === '/api' && k.body.method === 'GetSeasonPlan').map((k) => k.body.data.seasonid);
+    assert.deepEqual(sesonger, ['2002026', '2002027']);
+  }));
+
+  it('i november hentes bare inneværende sesong', () => kampdag('2026-11-21T10:00:00', ({ kort, kall }) => {
+    const sesonger = kall.filter((k) => k.sti === '/api' && k.body.method === 'GetSeasonPlan').map((k) => k.body.data.seasonid);
+    assert.deepEqual(sesonger, ['2002026']);
+    assert.ok(!kort.some((k) => k.tittel === 'Sesongstart 2027'));
+  }));
 });
