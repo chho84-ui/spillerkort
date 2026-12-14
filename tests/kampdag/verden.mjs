@@ -107,17 +107,35 @@ const spillerLenke = (s) => `<a href="/NBF/Spiller/VisSpiller/#${s.id}">${ESC(s.
 // «dd.mm.åååå» → «åååå-mm-dd» (tom streng = ingen grense)
 const isoDato = (d) => { const m = String(d || '').match(/^(\d{2})\.(\d{2})\.(\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
 
-function terminlisteHtml({ seasonid, strfrom, strto } = {}) {
+const MND = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'];
+
+// Som portalen: onclick-varianten (selectclientfunction 'SeasonPlan.SelectTournament') har turnerings-ID-en i
+// rad-onclick; visningsvarianten (selectclientfunction null) har månedsoverskrifter (tr.grouphdr), frist og lenker.
+function terminlisteHtml({ seasonid, strfrom, strto, selectclientfunction } = {}) {
   const sesong = seasonid ? parseInt(String(seasonid).slice(3)) : null;
   const fra = isoDato(strfrom), til = isoDato(strto);
-  const rader = TURNERINGER.filter((t) => {
+  const valgte = TURNERINGER.filter((t) => {
     const start = START[t.tid];
     const [aar, mnd] = start.split('-').map(Number);
     if (sesong !== null && (mnd >= 7 ? aar : aar - 1) !== sesong) return false;
     if (fra && start < fra) return false;
     if (til && start > til) return false;
     return true;
-  }).map((t) => t.klasser.map((kl, i) =>
+  }).sort((a, b) => START[a.tid].localeCompare(START[b.tid]));
+  if (selectclientfunction === null) {
+    let html = '', forrige = '';
+    for (const t of valgte) {
+      const [aar, mnd] = START[t.tid].split('-').map(Number);
+      const maaned = MND[mnd - 1] + ' ' + aar;
+      if (maaned !== forrige) { html += `<tr class="grouphdr"><td colspan="6">${maaned}</td></tr>`; forrige = maaned; }
+      const kl = t.klasser[0].id;
+      html += `<tr class="row"><td class="week">${t.uke}</td><td class="date">${t.dager}</td><td class="title">${ESC(t.navn)}</td>`
+        + `<td class="lastregistration">${t.frist}</td>${t.klasser.map((k) => `<td class="classnames">${k.navn}</td>`).join('')}`
+        + `<td class="links"><a href="/NBF/Turnering/VisInfo/#${kl}">Info</a><a href="/NBF/Turnering/DeltagerListe/#${kl}">Deltakere</a></td></tr>`;
+    }
+    return `<table class="dbfseasonplan">${html}</table>`;
+  }
+  const rader = valgte.map((t) => t.klasser.map((kl) =>
     `<tr class="row" onclick="SeasonPlan.SelectTournament(${t.tid}, ${kl.id})"><td></td><td class="week">${t.uke}</td>`
     + `<td class="date">${t.dager}</td><td class="title">${ESC(t.navn)}</td><td class="lastregistration">${t.frist}</td></tr>`).join('')).join('');
   return `<table class="dbfseasonplan">${rader}</table>`;

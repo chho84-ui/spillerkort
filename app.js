@@ -2686,8 +2686,25 @@ function sesongId() {
   return '200' + (n.getMonth() >= 6 ? n.getFullYear() : n.getFullYear() - 1);
 }
 
+// Inneværende sesong, og deretter neste sesong når portalen har publisert den. Neste sesongs
+// første måned merkes (nySesong), så lista får en overskrift «Sesong 2027/28» der den starter.
 function terminlisteApi(alder, krets) {
   var sesong = sesongId();
+  var aar = parseInt(sesong.slice(3));
+  var neste = '200' + (aar + 1);
+  return Promise.all([
+    terminlisteSesong(sesong, alder, krets),
+    terminlisteSesong(neste, alder, krets).catch(function() { return []; })
+  ]).then(function(svar) {
+    var nesteGrupper = svar[1].slice();
+    if (nesteGrupper.length) {
+      nesteGrupper[0] = Object.assign({}, nesteGrupper[0], { nySesong: (aar + 1) + '/' + String(aar + 2).slice(2) });
+    }
+    return svar[0].concat(nesteGrupper);
+  });
+}
+
+function terminlisteSesong(sesong, alder, krets) {
   var key = 'termin:' + sesong + ':' + alder + ':' + krets;
   var truffet = cacheGet(key);
   if (truffet) return Promise.resolve(truffet);
@@ -2847,6 +2864,7 @@ function renderTerminliste(grupper) {
   if (!grupper.length) return '<div style="color:var(--dempet);font-size:12px;text-align:center;padding:16px">Ingen turneringer</div>';
   var html = '';
   for (var i = 0; i < grupper.length; i++) {
+    if (grupper[i].nySesong) html += '<div class="sk-termin-sesong">Sesong ' + esc(grupper[i].nySesong) + '</div>';
     html += '<div class="sk-live-seksjon" data-mnd="' + esc(grupper[i].maaned) + '">' + esc(grupper[i].maaned) + '</div>';
     var ts = grupper[i].turneringer;
     for (var j = 0; j < ts.length; j++) {

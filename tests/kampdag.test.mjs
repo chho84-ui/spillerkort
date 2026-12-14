@@ -352,3 +352,25 @@ describe('Sesongen', () => {
     assert.ok(!kort.some((k) => k.tittel === 'Sesongstart 2027'));
   }));
 });
+
+describe('Terminlista', () => {
+  const termin = async (page) => {
+    await page.click('#bunnmeny [data-meny="termin"]');
+    await page.locator('#sk-termin-innhold .sk-termin-rad').first().waitFor();
+    return page.$$eval('#sk-termin-innhold > div', (els) => els.map((e) =>
+      e.classList.contains('sk-termin-sesong') ? '== ' + e.textContent
+        : e.classList.contains('sk-live-seksjon') ? '# ' + e.textContent
+          : e.querySelector('.sk-termin-tittel').textContent.trim()));
+  };
+
+  it('viser neste sesong etter inneværende, med egen overskrift', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
+    assert.deepEqual(await termin(page), [
+      '# oktober 2026', 'Os: Os Open',
+      '# november 2026', 'Bergen: Bergen Open 2026', 'Haugerud: Haugerud Cup 2026', 'Sotra: Vestlandsmesterskapet 2026',
+      '# desember 2026', 'Fana: Fana Cup',
+      '# januar 2027', 'Oslo: Nyttårscup 2027',
+      '== Sesong 2027/28',
+      '# august 2027', 'Bergen: Sesongstart 2027'
+    ]);
+  }));
+});
