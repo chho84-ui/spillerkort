@@ -85,6 +85,7 @@ button, .sk-mot-link, .sk-chip, .ac-item, .sk-fav-rad, .sk-btn { touch-action: m
 .sk-tur-lenke:active { opacity: .7; }
 .sk-tur-lenke-ikon { color: var(--info); font-size: 13px; white-space: nowrap; }
 .sk-varsle-mini { background: none; border: 1px solid var(--kant); color: var(--tekst2); border-radius: 12px; padding: 10px 12px; font-size: 13px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+.sk-varslet { font-size: 13px; font-weight: 600; color: var(--aksent); padding: 2px 2px 0; }
 .sk-varsle-mini:hover { border-color: var(--aksent); color: var(--aksent); }
 .sk-varsle-btn { display: block; width: 100%; background: var(--hevet); border: 1px solid var(--kant); color: var(--tekst2); border-radius: 12px; padding: 10px; font-size: 13px; cursor: pointer; margin-top: 6px; text-align: center; }
 .sk-varsle-btn:active { background: var(--linje); }

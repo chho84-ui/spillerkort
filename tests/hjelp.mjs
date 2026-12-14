@@ -38,10 +38,11 @@ export async function lukkNettleser() {
  * @param {string} o.naa      Lokal tid for klokka i nettleseren, f.eks. '2026-11-21T10:00:00'
  * @param {(sti: string, body: object) => any} o.worker  Falsk worker: svarer på /search, /api, /app, /cup2000 …
  * @param {number} [o.bredde] Viewport-bredde (mobil som standard)
+ * @param {object} [o.lokal]   localStorage som settes før appen starter ({ nøkkel: verdi })
  * @param {object} [o.bruker]  Innlogget Firebase-bruker ({ displayName, email, photoURL, uid }); uten = ikke innlogget
  * @returns {{ page, kall: Array<{sti, body}>, feil: string[], lukk: () => Promise<void> }}
  */
-export async function aapneApp({ naa, worker, bredde = 390, bruker = null }) {
+export async function aapneApp({ naa, worker, bredde = 390, bruker = null, lokal = null }) {
   const b = await nettleser();
   const ctx = await b.newContext({ viewport: { width: bredde, height: 844 }, locale: 'nb-NO', timezoneId: 'Europe/Oslo' });
   const kall = [];
@@ -77,6 +78,8 @@ export async function aapneApp({ naa, worker, bredde = 390, bruker = null }) {
     return route.abort();
   });
   if (bruker) await ctx.addInitScript((u) => { window.__testBruker = u; }, bruker);
+  // Forhåndsutfylt localStorage, f.eks. { sk_varsler: '{"Navn":true}' }
+  if (lokal) await ctx.addInitScript((l) => { for (const k in l) localStorage.setItem(k, l[k]); }, lokal);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => feil.push('side: ' + e.message));
   page.on('dialog', (d) => d.dismiss());

@@ -1380,14 +1380,8 @@ function visTurnering(t) {
           });
           return;
         }
-        var vBtn = document.createElement('button');
-        vBtn.className = 'sk-varsle-mini';
-        vBtn.textContent = '\uD83D\uDD14 Varsle meg';
-        (function(tnavn, tcup2000Url) {
-          vBtn.onclick = function() { visVarsleSkjema(tnavn, tcup2000Url, sec); };
-        })(t.navn, t.cup2000Url || '');
         var banner = sec.querySelector('.sk-sek-banner');
-        if (banner) banner.appendChild(vBtn);
+        if (banner) visVarsleKnapp(banner, t.navn, t.cup2000Url || '');
         return;
       }
 
@@ -1682,8 +1676,12 @@ function aktiverPushVarsel(tournamentNavn, cup2000Url, statusEl) {
       });
     }).then(function(res) {
       if (!res.ok || !res.d || !res.d.ok) throw new Error('push-feil');
-      statusEl.style.color = 'var(--aksent)';
-      statusEl.textContent = '✓ Du får push-varsel når programmet er klart!';
+      lagreVarslet(tournamentNavn, true);
+      // Skjemaet og knappen forsvinner; igjen står bare bekreftelsen.
+      var form = statusEl.closest('.sk-varsle-form');
+      var plass = form ? form.parentNode : null;
+      if (form) form.remove();
+      if (plass) plass.appendChild(varsletMerke());
     });
   }).catch(function(err) {
     console.error('Push-feil:', err);
@@ -1697,6 +1695,49 @@ function aktiverPushVarsel(tournamentNavn, cup2000Url, statusEl) {
   });
 }
 
+// ── «Varsle meg» ──────────────────────────────────────────────────────────
+// Turneringer man har slått på push-varsel for, huskes i localStorage (sk_varsler: { navn: true }), så
+// knappen ikke dukker opp igjen ved neste søk. Er abonnementet borte (varsler skrudd av i nettleseren),
+// vises knappen igjen.
+function hentVarsler() {
+  try { return JSON.parse(localStorage.getItem('sk_varsler') || '{}') || {}; } catch (e) { return {}; }
+}
+function lagreVarslet(navn, paa) {
+  var v = hentVarsler();
+  if (paa) v[navn] = true; else delete v[navn];
+  try { localStorage.setItem('sk_varsler', JSON.stringify(v)); } catch (e) {}
+}
+function varsletMerke() {
+  var el = document.createElement('div');
+  el.className = 'sk-varslet';
+  el.textContent = '✓ Varsling på – du får beskjed når programmet er klart';
+  return el;
+}
+
+function visVarsleKnapp(banner, tournamentNavn, cup2000Url) {
+  if (hentVarsler()[tournamentNavn]) {
+    var merke = varsletMerke();
+    banner.appendChild(merke);
+    // Finnes abonnementet fortsatt? (null = fjernet; ingen service worker = kan ikke sjekke, la merket stå)
+    if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistration) {
+      navigator.serviceWorker.getRegistration().then(function(reg) {
+        return reg && reg.pushManager ? reg.pushManager.getSubscription() : undefined;
+      }).then(function(sub) {
+        if (sub !== null || !merke.parentNode) return;
+        lagreVarslet(tournamentNavn, false);
+        merke.remove();
+        visVarsleKnapp(banner, tournamentNavn, cup2000Url);
+      }).catch(function() {});
+    }
+    return;
+  }
+  var vBtn = document.createElement('button');
+  vBtn.className = 'sk-varsle-mini';
+  vBtn.textContent = 'Varsle meg når programmet er klart';
+  vBtn.onclick = function() { visVarsleSkjema(tournamentNavn, cup2000Url, banner); };
+  banner.appendChild(vBtn);
+}
+
 function visVarsleSkjema(tournamentNavn, cup2000Url, container) {
   // Bytt ut knappen med inline-skjema
   var form = document.createElement('div');
@@ -1705,7 +1746,7 @@ function visVarsleSkjema(tournamentNavn, cup2000Url, container) {
   if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) {
     var pushBtn = document.createElement('button');
     pushBtn.className = 'sk-varsle-send';
-    pushBtn.textContent = '\uD83D\uDD14 Push-varsel p\u00e5 denne enheten';
+    pushBtn.textContent = 'Sl\u00e5 p\u00e5 push-varsel p\u00e5 denne enheten';
     var pushStatus = document.createElement('div');
     pushStatus.style.cssText = 'font-size:11px;color:var(--tekst2);margin-top:6px;min-height:14px';
     pushBtn.onclick = function() {

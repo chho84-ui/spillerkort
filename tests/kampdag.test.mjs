@@ -374,3 +374,44 @@ describe('Terminlista', () => {
     ]);
   }));
 });
+
+describe('Varsle meg', () => {
+  const kortTekst = (page, tittel) => page.locator('.sk-tur-kort', { hasText: tittel }).textContent();
+
+  it('når varsling slås på, forsvinner knappen og skjemaet – og det huskes ved neste søk', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
+    const kort = page.locator('.sk-tur-kort', { hasText: 'Nyttårscup 2027' });
+    // Nettleserens push-oppsett erstattes med stubber (testsiden har ingen service worker);
+    // /push/subscribe svarer den falske workeren på.
+    await page.evaluate(() => {
+      window.Notification = { requestPermission: () => Promise.resolve('granted') };
+      window.PushManager = function () {};
+      Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
+        ready: Promise.resolve({ pushManager: { subscribe: () => Promise.resolve({ toJSON: () => ({ endpoint: 'https://push.test/x' }) }) } }),
+        getRegistration: () => Promise.resolve(undefined)
+      } });
+    });
+    await kort.getByRole('button', { name: 'Varsle meg når programmet er klart' }).click();
+    await kort.getByRole('button', { name: /push-varsel/ }).click();
+    await kort.locator('.sk-varslet').waitFor();
+    assert.equal(await kort.locator('.sk-varsle-mini, .sk-varsle-form, .sk-varsle-send').count(), 0, 'knapp og skjema er borte');
+    assert.match(await kortTekst(page, 'Nyttårscup 2027'), /Varsling på/);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('sk_varsler'))), { 'Oslo: Nyttårscup 2027': true });
+    // Nytt søk: knappen kommer ikke tilbake
+    await sok(page, SPILLER.navn, SPILLER.klubb);
+    assert.match(await kortTekst(page, 'Nyttårscup 2027'), /Varsling på/);
+    assert.equal(await page.locator('.sk-tur-kort', { hasText: 'Nyttårscup 2027' }).locator('.sk-varsle-mini').count(), 0);
+  }));
+
+  it('turneringer uten varsling har fortsatt knappen', async () => {
+    const naa = '2026-11-21T10:00:00';
+    const app = await aapneApp({ naa, worker: lagWorker(naa), lokal: { sk_varsler: JSON.stringify({ 'Noe annet': true }) } });
+    try {
+      await sok(app.page, SPILLER.navn, SPILLER.klubb);
+      const kort = app.page.locator('.sk-tur-kort', { hasText: 'Nyttårscup 2027' });
+      assert.equal(await kort.locator('.sk-varsle-mini').count(), 1);
+      assert.equal(await kort.locator('.sk-varslet').count(), 0);
+    } finally {
+      await app.lukk();
+    }
+  });
+});
