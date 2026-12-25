@@ -415,3 +415,25 @@ describe('Varsle meg', () => {
     }
   });
 });
+
+describe('Treg portal', () => {
+  it('et kall som aldri svarer stopper ikke søket – turneringen telles som «kunne ikke sjekkes»', async () => {
+    const naa = '2026-11-21T10:00:00';
+    const vanlig = lagWorker(naa);
+    let slipp;
+    const henger = new Promise((r) => { slipp = r; });
+    // Fana Cup (5004): klasselista fra portalen kommer aldri.
+    const worker = (sti, body) => (sti === '/app' && body.tournamentid === 5004 ? henger.then(() => vanlig(sti, body)) : vanlig(sti, body));
+    const app = await aapneApp({ naa, worker });
+    try {
+      await app.page.evaluate(() => { KALL_TIDSGRENSE = 300; });
+      await sok(app.page, SPILLER.navn, SPILLER.klubb);
+      const tekst = await app.page.textContent('#st');
+      assert.match(tekst, /1 turnering kunne ikke sjekkes/);
+      assert.ok((await lesKort(app.page)).length > 0, 'de andre turneringene vises');
+    } finally {
+      slipp();
+      await app.lukk();
+    }
+  });
+});

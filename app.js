@@ -613,20 +613,33 @@ function sokSpiller(navn, klubb) {
 }
 
 // fersk = true: workeren hopper over sin cache (for data som kan endre seg under en turnering).
+// fetch med tidsgrense: ett kall som henger (treg badmintonportalen) skal ikke stoppe hele søket.
+// Avbrutte kall kaster, så medNyttForsok prøver igjen og resten telles som «kunne ikke sjekkes».
+var KALL_TIDSGRENSE = 20000;
+function fetchMedTidsgrense(url, opts) {
+  if (typeof AbortController === 'undefined') return fetch(url, opts).then(function(r) { return r.json(); });
+  var ctl = new AbortController();
+  var t = setTimeout(function() { ctl.abort(); }, KALL_TIDSGRENSE);
+  opts = Object.assign({}, opts, { signal: ctl.signal });
+  return fetch(url, opts).then(function(r) {
+    return r.json().finally(function() { clearTimeout(t); });
+  }, function(e) { clearTimeout(t); throw e; });
+}
+
 function api(method, data, fersk) {
-  return fetch(PROXY + '/api', {
+  return fetchMedTidsgrense(PROXY + '/api', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ method: method, data: data, fersk: !!fersk })
-  }).then(function(r) { return r.json(); });
+  });
 }
 
 function appApi(data) {
-  return fetch(PROXY + '/app', {
+  return fetchMedTidsgrense(PROXY + '/app', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data)
-  }).then(function(r) { return r.json(); });
+  });
 }
 
 var CUP2000_TTL = 2 * 60 * 1000; // 2 min for live-score under turnering
