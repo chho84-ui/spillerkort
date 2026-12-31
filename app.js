@@ -298,8 +298,8 @@ function terminPref() {
   return p && typeof p === 'object' ? p : {};
 }
 
-function lagreTerminPref(alder, krets) {
-  var p = { alder: alder, krets: krets };
+function lagreTerminPref(alder, krets, utlopt) {
+  var p = { alder: alder, krets: krets, utlopt: !!utlopt };
   try { localStorage.setItem('sk_termin_pref', JSON.stringify(p)); } catch(e) {}
   if (!currentUser) return;
   db.collection('users').doc(currentUser.uid).collection('innstillinger').doc('terminliste')
@@ -311,11 +311,11 @@ function hentPreferanser() {
   db.collection('users').doc(currentUser.uid).collection('innstillinger').doc('terminliste').get().then(function(doc) {
     if (doc.exists) {
       var d = doc.data() || {};
-      try { localStorage.setItem('sk_termin_pref', JSON.stringify({ alder: d.alder || '0', krets: d.krets || '' })); } catch(e) {}
+      try { localStorage.setItem('sk_termin_pref', JSON.stringify({ alder: d.alder || '0', krets: d.krets || '', utlopt: !!d.utlopt })); } catch(e) {}
     } else {
       // Første innlogging: valget fra denne enheten blir kontoens standard.
       var lokal = terminPref();
-      if (lokal.alder || lokal.krets) lagreTerminPref(lokal.alder || '0', lokal.krets || '');
+      if (lokal.alder || lokal.krets || lokal.utlopt) lagreTerminPref(lokal.alder || '0', lokal.krets || '', lokal.utlopt);
     }
   }).catch(function(e) { console.warn('Kunne ikke hente preferanser', e); });
 }
@@ -2935,12 +2935,33 @@ function parseTerminliste(html) {
   return grupper.filter(function(g) { return g.turneringer.length; });
 }
 
-function fristMerke(frist) {
+// Dager til påmeldingsfristen: 0 = i dag, negativ = utløpt, null = ingen frist oppgitt.
+function fristDager(frist) {
   var d = (frist || '').split('.');
-  if (d.length < 3) return '';
+  if (d.length < 3) return null;
   var dato = new Date(parseInt(d[2]), parseInt(d[1]) - 1, parseInt(d[0]));
   var idag = new Date(); idag.setHours(0, 0, 0, 0);
   var dager = Math.round((dato - idag) / 86400000);
+  return isNaN(dager) ? null : dager;
+}
+
+// Uten turneringene der fristen er utløpt. Måneder som blir tomme faller bort, og overskriften for
+// neste sesong flyttes til den første måneden som er igjen der.
+function utenUtlopte(grupper) {
+  var ut = [], nySesong = '';
+  grupper.forEach(function(g) {
+    if (g.nySesong) nySesong = g.nySesong;
+    var ts = g.turneringer.filter(function(t) { var d = fristDager(t.frist); return d === null || d >= 0; });
+    if (!ts.length) return;
+    ut.push({ maaned: g.maaned, turneringer: ts, nySesong: nySesong });
+    nySesong = '';
+  });
+  return ut;
+}
+
+function fristMerke(frist) {
+  var dager = fristDager(frist);
+  if (dager === null) return '';
   if (dager < 0) return '<span class="sk-termin-frist utgatt">frist gikk ut ' + esc(frist) + '</span>';
   if (dager === 0) return '<span class="sk-termin-frist idag">frist i dag</span>';
   if (dager <= 7) return '<span class="sk-termin-frist snart">frist om ' + dager + ' dag' + (dager === 1 ? '' : 'er') + '</span>';
@@ -2964,6 +2985,8 @@ function visTerminliste() {
     + '<button class="sk-gruppe-xbtn" onclick="lukkTerminliste()">✕</button>'
     + '</div>'
     + '<div class="sk-termin-filtre">' + valg(ALDERSKLASSER, 'sk-termin-alder') + valg(KRETSER, 'sk-termin-krets') + '</div>'
+    + '<label class="sk-bryter"><span>Vis turneringer med utløpt frist</span>'
+    + '<input type="checkbox" role="switch" id="sk-termin-utlopt" onchange="terminFilterEndret()"></label>'
     + '<div id="sk-termin-innhold" style="font-size:12px;color:var(--dempet);text-align:center;padding:20px">Laster...</div>'
     + '</div>';
   document.body.appendChild(overlay);
@@ -2974,11 +2997,13 @@ function visTerminliste() {
   };
   sett('sk-termin-alder', ALDERSKLASSER, String(pref.alder || '0'));
   sett('sk-termin-krets', KRETSER, String(pref.krets || ''));
+  document.getElementById('sk-termin-utlopt').checked = !!pref.utlopt;
   lastTerminliste();
 }
 
 function terminFilterEndret() {
-  lagreTerminPref(document.getElementById('sk-termin-alder').value, document.getElementById('sk-termin-krets').value);
+  lagreTerminPref(document.getElementById('sk-termin-alder').value, document.getElementById('sk-termin-krets').value,
+    document.getElementById('sk-termin-utlopt').checked);
   lastTerminliste();
 }
 
@@ -2991,7 +3016,8 @@ function lastTerminliste() {
   terminlisteApi(alder, krets).then(function(grupper) {
     var el = document.getElementById('sk-termin-innhold');
     if (!el) return;
-    el.innerHTML = renderTerminliste(grupper);
+    var utlopt = (document.getElementById('sk-termin-utlopt') || {}).checked;
+    el.innerHTML = renderTerminliste(utlopt ? grupper : utenUtlopte(grupper), !utlopt);
     // Sesongen starter i juli, så uten dette åpner lista på måneder som er passert.
     var mnd = ['januar','februar','mars','april','mai','juni','juli','august','september','oktober','november','desember'];
     var naa = new Date();
@@ -3004,8 +3030,8 @@ function lastTerminliste() {
   });
 }
 
-function renderTerminliste(grupper) {
-  if (!grupper.length) return '<div style="color:var(--dempet);font-size:12px;text-align:center;padding:16px">Ingen turneringer</div>';
+function renderTerminliste(grupper, bareAapne) {
+  if (!grupper.length) return '<div style="color:var(--dempet);font-size:12px;text-align:center;padding:16px">' + (bareAapne ? 'Ingen turneringer med åpen påmelding' : 'Ingen turneringer') + '</div>';
   var html = '';
   for (var i = 0; i < grupper.length; i++) {
     if (grupper[i].nySesong) html += '<div class="sk-termin-sesong">Sesong ' + esc(grupper[i].nySesong) + '</div>';

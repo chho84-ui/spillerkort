@@ -354,8 +354,12 @@ describe('Sesongen', () => {
 });
 
 describe('Terminlista', () => {
-  const termin = async (page) => {
+  const aapne = async (page) => {
     await page.click('#bunnmeny [data-meny="termin"]');
+    await page.locator('#sk-termin-innhold .sk-termin-rad').first().waitFor();
+  };
+  const bryter = (page) => page.getByRole('switch', { name: 'Vis turneringer med utløpt frist' });
+  const rader = async (page) => {
     await page.locator('#sk-termin-innhold .sk-termin-rad').first().waitFor();
     return page.$$eval('#sk-termin-innhold > div', (els) => els.map((e) =>
       e.classList.contains('sk-termin-sesong') ? '== ' + e.textContent
@@ -363,8 +367,47 @@ describe('Terminlista', () => {
           : e.querySelector('.sk-termin-tittel').textContent.trim()));
   };
 
-  it('viser neste sesong etter inneværende, med egen overskrift', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
-    assert.deepEqual(await termin(page), [
+  // 21. nov: fristen er ute for Os, Bergen, Haugerud og Sotra (14. nov)
+  const AAPNE = ['# desember 2026', 'Fana: Fana Cup', '# januar 2027', 'Oslo: Nyttårscup 2027', '== Sesong 2027/28', '# august 2027', 'Bergen: Sesongstart 2027'];
+
+  it('skjuler turneringer med utløpt frist, og månedene som blir tomme', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
+    await aapne(page);
+    assert.equal(await bryter(page).isChecked(), false);
+    assert.deepEqual(await rader(page), AAPNE);
+  }));
+
+  it('turneringen vises til og med fristdagen', () => kampdag('2026-11-28T22:00:00', async ({ page }) => {
+    await aapne(page);
+    assert.deepEqual((await rader(page)).slice(0, 2), ['# desember 2026', 'Fana: Fana Cup']);
+  }));
+
+  it('bryteren skrus av og på, og valget huskes sammen med filtrene', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
+    await aapne(page);
+    await page.selectOption('#sk-termin-krets', '200003');
+    await bryter(page).check();
+    await page.getByText('Os: Os Open').waitFor();
+    await page.evaluate(() => lukkTerminliste());
+    await aapne(page);
+    assert.equal(await bryter(page).isChecked(), true);
+    assert.equal(await page.inputValue('#sk-termin-krets'), '200003');
+    await bryter(page).uncheck();
+    await page.getByText('Os: Os Open').waitFor({ state: 'detached' });
+    assert.deepEqual(await rader(page), AAPNE);
+  }));
+
+  it('overskriften for neste sesong overlever at den første måneden der er skjult', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
+    const ut = await page.evaluate(() => utenUtlopte([
+      { maaned: 'juni 2027', turneringer: [{ frist: '' }] },
+      { maaned: 'august 2027', nySesong: '2027/28', turneringer: [{ frist: '01.11.2026' }] },
+      { maaned: 'september 2027', turneringer: [{ frist: '01.08.2027' }] }]).map((g) => [g.maaned, g.nySesong]));
+    assert.deepEqual(ut, [['juni 2027', ''], ['september 2027', '2027/28']]);
+  }));
+
+  it('med utløpte: hele sesongen, og neste sesong med egen overskrift', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
+    await aapne(page);
+    await bryter(page).check();
+    await page.getByText('Os: Os Open').waitFor();
+    assert.deepEqual(await rader(page), [
       '# oktober 2026', 'Os: Os Open',
       '# november 2026', 'Bergen: Bergen Open 2026', 'Haugerud: Haugerud Cup 2026', 'Sotra: Vestlandsmesterskapet 2026',
       '# desember 2026', 'Fana: Fana Cup',

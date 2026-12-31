@@ -336,3 +336,10 @@ a.sk-live-btn { display: inline-flex; align-items: center; justify-content: cent
 .sk-varsler-test { margin-top: 8px; justify-content: center; }
 .sk-profil-rad.sk-varsler-test span { color: var(--tekst); }
 .sk-varsler-svar { font-size: 13px; line-height: 1.5; color: var(--tekst2); }
+/* Av/på-bryter (terminlista: utløpt frist) */
+.sk-bryter { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; margin-bottom: 10px; font-size: 14px; color: var(--tekst2); cursor: pointer; }
+.sk-bryter input { appearance: none; -webkit-appearance: none; position: relative; flex-shrink: 0; width: 46px; height: 28px; margin: 0; border-radius: 999px; background: var(--input); border: 1px solid var(--kant); cursor: pointer; transition: background .15s; }
+.sk-bryter input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--dempet); transition: transform .15s; }
+.sk-bryter input:checked { background: var(--aksent); border-color: var(--aksent); }
+.sk-bryter input:checked::after { transform: translateX(18px); background: var(--paa-aksent); }
+.sk-bryter input:focus-visible { outline: 2px solid var(--aksent); outline-offset: 2px; }
