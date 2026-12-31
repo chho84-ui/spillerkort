@@ -1157,11 +1157,37 @@ async function handleRequest(request, env) {
     const sendtKey = 'sendt:' + key.slice('push:'.length);
     if (fornyelse && await env.VARSLER.get(sendtKey)) return json({ok: true, sendt: true});
     if (!fornyelse) await env.VARSLER.delete(sendtKey);
+    // Fornyelsen ved oppstart kan mangle detaljer – behold det som alt er lagret.
+    const gammel = (fornyelse && await env.VARSLER.get(key, { type: 'json' })) || {};
     await lagreAbonnement(env, key, {
-      subscription, tournamentNavn, cup2000Url: cup2000Url || '', navn: navn || '', klubb: klubb || '',
-      klasseId: String(klasseId || '').replace(/\D/g, ''), registrert: Date.now()
-    }, Number(sluttTid) || 0);
+      subscription, tournamentNavn, cup2000Url: cup2000Url || gammel.cup2000Url || '', navn: navn || gammel.navn || '', klubb: klubb || gammel.klubb || '',
+      klasseId: String(klasseId || gammel.klasseId || '').replace(/\D/g, ''), sluttTid: Number(sluttTid) || gammel.sluttTid || 0, registrert: Date.now()
+    }, Number(sluttTid) || gammel.sluttTid || 0);
     return json({ok: true});
+  }
+
+  // «Varsler» i Profil: status for turneringene på denne enheten, og eventuelt et testvarsel til den.
+  if (path === '/push/sjekk') {
+    let body;
+    try { body = await request.json(); } catch(e) { return json({error: 'Ugyldig JSON'}, 400); }
+    const { subscription, turneringer, test } = body || {};
+    let endpointUrl;
+    try { endpointUrl = new URL(subscription.endpoint); } catch(e) { return json({error: 'Ugyldig endpoint'}, 400); }
+    // Workeren sender en forespørsel dit adressen peker, så bare kjente push-tjenester godtas.
+    if (endpointUrl.protocol !== 'https:' || !/(^|\.)(googleapis\.com|google\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/.test(endpointUrl.hostname)) return json({error: 'Ukjent push-tjeneste'}, 400);
+    if (!subscription.keys || !subscription.keys.p256dh || !subscription.keys.auth) return json({error: 'Mangler nøkler'}, 400);
+
+    const hash = (await sha256Hex(subscription.endpoint)).substring(0, 16);
+    const siste = await env.VARSLER.get('status:varsling', { type: 'json' }) || {};
+    const status = {};
+    for (const navn of (Array.isArray(turneringer) ? turneringer : []).slice(0, 15).map(String)) {
+      if (await env.VARSLER.get(`sendt:${navn}:${hash}`)) status[navn] = { status: 'sendt' };
+      else if (await env.VARSLER.get(`push:${navn}:${hash}`)) status[navn] = { status: 'venter', siste: (siste.turneringer || {})[navn] || '' };
+      else status[navn] = { status: 'mangler' };
+    }
+    const svar = { turneringer: status, sistKjort: siste.tid || 0 };
+    if (test) svar.push = await sendPush(subscription, { title: 'Goodminton', body: 'Testvarsel – varslingen virker!', url: 'https://goodminton.no' }, env);
+    return json(svar);
   }
 
   if (path === '/push/test') {
@@ -1215,7 +1241,7 @@ async function sendPush(subscription, payloadObj, env) {
     const res = await fetch(subscription.endpoint, payload);
     return { ok: res.ok, status: res.status };
   } catch (e) {
-    return { ok: false, status: 0 };
+    return { ok: false, status: 0, feil: String((e && e.message) || e).slice(0, 120) };
   }
 }
 
@@ -1331,6 +1357,7 @@ async function handleScheduled(env, tidspunkt) {
   const alle = Object.entries(turneringer);
   const forst = tur % alle.length;
   const rekke = alle.slice(forst).concat(alle.slice(0, forst));
+  const status = {};   // vises i appen (Profil → Varsler)
   for (let i = 0; i < rekke.length && igjen > 0; i++) {
     const [tournamentNavn, info] = rekke[i];
     // Én turnering som feiler skal aldri stoppe varslene for de andre.
@@ -1349,21 +1376,24 @@ async function handleScheduled(env, tidspunkt) {
       let klar = false;
       // Passer flere cup2000-turneringer navnet, starter hver time på en ny, så den første ikke bruker opp andelen
       for (let k = 0; k < ider.length && !klar; k++) klar = await cup2000HarProgram(ider[(tur + k) % ider.length], hent, tur);
-      if (!klar) { console.log(`Varsling: ${tournamentNavn}: ${ider.length ? 'ikke noe program ennå (' + ider.join(', ') + ')' : 'ikke funnet hos cup2000'}`); continue; }
+      if (!klar) { status[tournamentNavn] = ider.length ? 'ikke-klart' : 'ikke-funnet'; console.log(`Varsling: ${tournamentNavn}: ${ider.length ? 'ikke noe program ennå (' + ider.join(', ') + ')' : 'ikke funnet hos cup2000'}`); continue; }
 
       const melding = { title: 'Goodminton', body: `Kampprogrammet for ${tournamentNavn} er klart! \u{1F3F8}`, url: 'https://goodminton.no' };
       for (const p of info.abonnenter) {
         if (igjen <= 0) break;   // resten får varselet neste time
         igjen--;
-        const { ok, status } = await sendPush(p.subscription, melding, env);
-        console.log(`Varsling: ${tournamentNavn}: push ${ok ? 'sendt' : 'FEILET'} (${status})`);
+        const { ok, status: kode, feil } = await sendPush(p.subscription, melding, env);
+        if (!ok) status[tournamentNavn] = 'avvist ' + (kode || feil);
+        console.log(`Varsling: ${tournamentNavn}: push ${ok ? 'sendt' : 'FEILET'} (${kode || feil})`);
         if (ok) await env.VARSLER.put('sendt:' + p.key.slice('push:'.length), '1', { expirationTtl: 60 * 24 * 60 * 60 });
-        if (ok || status === 404 || status === 410) await env.VARSLER.delete(p.key);
+        if (ok || kode === 404 || kode === 410) await env.VARSLER.delete(p.key);
       }
     } catch (e) {
+      status[tournamentNavn] = e instanceof TomtBudsjett ? 'ikke-klart' : 'feilet';
       console.log(`Varsling: ${tournamentNavn}: ${e.message}`);
     }
   }
+  await env.VARSLER.put('status:varsling', JSON.stringify({ tid: Date.now(), turneringer: status }));
 }
 
 export default {

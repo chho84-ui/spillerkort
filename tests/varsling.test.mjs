@@ -18,11 +18,12 @@ const flerePuljer = { renderMethod: 2, data: [[0, 0, 'Herresingle', [[11, [[0, [
 const tom = { renderMethod: 2, data: [] };
 const klasseliste = (n) => ({ renderMethod: 1, data: '<table>' + Array.from({ length: n }, (_, i) => `<tr><td>U15 ${i}</td><td><a href="?c=${i + 1}&e=0">Herresingle</a></td></tr>`).join('') + '</table>' });
 
-let nokler, vapid, ekteFetch, ekteLogg, kv, ttl, push, logg;
+let nokler, privat, vapid, sistePush, ekteFetch, ekteLogg, kv, ttl, push, logg;
 
 before(async () => {
   const k = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
   const v = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']);
+  privat = k;
   nokler = { p256dh: b64u(await crypto.subtle.exportKey('raw', k.publicKey)), auth: b64u(crypto.getRandomValues(new Uint8Array(16))) };
   vapid = { pub: b64u(await crypto.subtle.exportKey('raw', v.publicKey)), priv: (await crypto.subtle.exportKey('jwk', v.privateKey)).d };
   ekteFetch = globalThis.fetch; ekteLogg = console.log;
@@ -46,10 +47,10 @@ const abonner = (navn, id = 'a', ekstra = {}) => kv.set(`push:${navn}:${id}`, JS
 /** Kjører timejobben én gang. svar(id, c, e, g) gir cup2000-svaret for en klasse/pulje. */
 async function time(t, { liste = [['77', 'KM / Sotra Open 2027']], svar, side = '', pushStatus = 201, portal = '' }) {
   let antall = 0;
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async (url, init) => {
     const u = String(url);
     if (++antall > 50) throw new Error('Too many subrequests.');
-    if (u.startsWith('https://push.test/')) { push.push(u.split('/').pop()); return new Response('', { status: pushStatus }); }
+    if (u.startsWith('https://push.test/')) { sistePush = init; push.push(u.split('/').pop()); return new Response('', { status: pushStatus }); }
     if (u.endsWith('/Vis-turneringer/')) return new Response(liste.map(([id, n]) => `<tr onclick="selectTournament(${id})"><td>1</td><td>x</td><td>${n}</td></tr>`).join(''));
     if (u.includes('/Vis-turneringer/?')) return new Response(side);
     if (u === 'https://badmintonportalen.no/') return new Response("SR_CallbackContext = '0123456789abcdef'");
@@ -131,6 +132,59 @@ describe('Varsel sendes ikke for tidlig', () => {
   it('når klassene finnes, men ingen kamper er satt opp', () => ingen((id, c, e) => (e === null ? klasseliste(3) : { renderMethod: 3, data: ['Pulje 1', [], [[]]] })));
   it('når kampene mangler klokkeslett', () => ingen((id, c, e) => (e === null ? klasseliste(3) : enPulje(''))));
   it('når treffet er fjorårets turnering med samme navn', () => ingen((id, c, e) => (e === null ? klasseliste(3) : enPulje('09:00 ' + dato(-350)))));
+});
+
+// Dekrypterer som nettleseren (RFC 8291, aes128gcm)
+async function dekrypter(init) {
+  const b = new Uint8Array(await new Response(init.body).arrayBuffer());
+  const salt = b.slice(0, 16), idlen = b[20], avsender = b.slice(21, 21 + idlen), chiffer = b.slice(21 + idlen);
+  const te = new TextEncoder(), sett = (...d) => new Uint8Array(Buffer.concat(d.map((x) => Buffer.from(x))));
+  const hkdf = async (s, ikm, info, n) => new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: s, info },
+    await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), n * 8));
+  const pub = await crypto.subtle.importKey('raw', avsender, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const felles = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: pub }, privat.privateKey, 256));
+  const ikm = await hkdf(Buffer.from(nokler.auth, 'base64url'), felles, sett(te.encode('WebPush: info\0'), Buffer.from(nokler.p256dh, 'base64url'), avsender), 32);
+  const cek = await hkdf(salt, ikm, te.encode('Content-Encoding: aes128gcm\0'), 16), nonce = await hkdf(salt, ikm, te.encode('Content-Encoding: nonce\0'), 12);
+  const klar = Buffer.from(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['decrypt']), chiffer));
+  return JSON.parse(klar.subarray(0, klar.lastIndexOf(2)).toString());
+}
+
+describe('Push-meldingen', () => {
+  it('bruker dagens standard, og nettleseren kan dekryptere den', async () => {
+    abonner(NAVN);
+    await time(0, { svar: (id, c, e) => (e === null ? klasseliste(1) : enPulje()) });
+    const h = new Headers(sistePush.headers);
+    assert.equal(h.get('content-encoding'), 'aes128gcm');
+    assert.equal(h.get('urgency'), 'high');
+    const [, jwt, k] = h.get('authorization').match(/^vapid t=([^,]+),\s*k=(.+)$/);
+    assert.equal(k, vapid.pub);
+    assert.equal(JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url')).aud, 'https://push.test');
+    assert.match((await dekrypter(sistePush)).body, /KM \/ Sotra Open 2027 er klart/);
+  });
+
+  const sjekk = async (endpoint, ekstra = {}, e = env()) => {
+    let sendtTil = 0;
+    globalThis.fetch = async () => { sendtTil++; return new Response('', { status: 201 }); };
+    const r = await worker.fetch(new Request('https://w.test/push/sjekk', { method: 'POST', body: JSON.stringify({ subscription: { endpoint, keys: nokler }, turneringer: [NAVN], ...ekstra }) }), e, {});
+    return { status: r.status, sendtTil, ...(await r.json()) };
+  };
+
+  it('testvarsel sendes bare på forespørsel, og bare til kjente push-tjenester', async () => {
+    const FCM = 'https://fcm.googleapis.com/fcm/send/abc';
+    assert.equal((await sjekk(FCM)).sendtTil, 0);
+    assert.deepEqual((await sjekk(FCM)).turneringer[NAVN], { status: 'mangler' });
+    assert.deepEqual((await sjekk(FCM, { test: true })).push, { ok: true, status: 201 });
+    for (const u of ['https://ond.example/x', 'https://googleapis.com.ond.example/x', 'http://fcm.googleapis.com/x']) {
+      const r = await sjekk(u, { test: true });
+      assert.equal(r.status, 400); assert.equal(r.sendtTil, 0);
+    }
+  });
+
+  it('manglende push-nøkler i workeren gir en forklaring, ikke bare stillhet', async () => {
+    const r = await sjekk('https://fcm.googleapis.com/x', { test: true }, { ...env(), VAPID_SUBJECT: undefined });
+    assert.equal(r.push.ok, false);
+    assert.ok(r.push.feil, JSON.stringify(r.push));
+  });
 });
 
 describe('Abonnementet', () => {

@@ -329,3 +329,10 @@ a.sk-live-btn { display: inline-flex; align-items: center; justify-content: cent
 .sk-gruppe-overlay .sk-gruppe-panel { padding-bottom: 16px; max-height: calc(100vh - 90px - env(safe-area-inset-bottom)); }
 .sk-gruppe-overlay.sk-fane-innebygd { padding-bottom: 0; }
 .sk-fane-innebygd .sk-gruppe-panel { max-height: 70vh; }
+/* Varsler i Profil */
+.sk-varsler { margin: 16px 0 8px; }
+.sk-varsler-rad { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding: 6px 2px; color: var(--tekst); }
+.sk-varsler-rad span:last-child:not(:first-child) { color: var(--tekst2); text-align: right; }
+.sk-varsler-test { margin-top: 8px; justify-content: center; }
+.sk-profil-rad.sk-varsler-test span { color: var(--tekst); }
+.sk-varsler-svar { font-size: 13px; line-height: 1.5; color: var(--tekst2); }
