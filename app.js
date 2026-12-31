@@ -1394,7 +1394,7 @@ function visTurnering(t) {
           return;
         }
         var banner = sec.querySelector('.sk-sek-banner');
-        if (banner) visVarsleKnapp(banner, t.navn, t.cup2000Url || '');
+        if (banner) visVarsleKnapp(banner, t.navn, t.cup2000Url || '', { klasseId: (t.klasser && t.klasser[0] && t.klasser[0].id) || '', sluttTid: t.sluttTid || 0 });
         return;
       }
 
@@ -1518,7 +1518,7 @@ function visTurnering(t) {
             lastDag = tidDato;
             var _dp = tidDato.split('-');
             var _d = parseInt(_dp[0]), _mo = parseInt(_dp[1]);
-            var _dt = new Date(new Date().getFullYear(), _mo - 1, _d);
+            var _dt = justerAarsskifte(new Date(new Date().getFullYear(), _mo - 1, _d)); // i desember er «16-01» neste år
             var _dagNavn = _dager[_dt.getDay()] + ' ' + _d + '. ' + _mndK[_mo - 1];
             kh += '<div class="sk-dag-sep" data-dato="' + tidDato + '" data-klasse="' + esc(groupKey) + '">' + _dagNavn + '</div>';
           }
@@ -1662,7 +1662,27 @@ function parseKamper(html) {
   return kamper;
 }
 
-function aktiverPushVarsel(tournamentNavn, cup2000Url, statusEl) {
+function sendAbonnement(sub, tournamentNavn, cup2000Url, info, fornyelse) {
+  info = info || {};
+  return fetch(PROXY + '/push/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      subscription: sub.toJSON(),
+      tournamentNavn: tournamentNavn,
+      cup2000Url: cup2000Url || '',
+      navn: SN || '',
+      klubb: SK || '',
+      klasseId: info.klasseId || '',   // workeren finner cup2000-lenken hos portalen når navnet ikke gir treff
+      sluttTid: info.sluttTid || 0,    // abonnementet varer til turneringen er over
+      fornyelse: !!fornyelse
+    })
+  }).then(function(r) {
+    return r.json().then(function(d) { return { ok: r.ok, d: d }; });
+  });
+}
+
+function aktiverPushVarsel(tournamentNavn, cup2000Url, statusEl, info) {
   return Notification.requestPermission().then(function(perm) {
     if (perm !== 'granted') {
       statusEl.textContent = 'Varsler er blokkert i nettleseren';
@@ -1674,19 +1694,7 @@ function aktiverPushVarsel(tournamentNavn, cup2000Url, statusEl) {
         applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
       });
     }).then(function(sub) {
-      return fetch(PROXY + '/push/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subscription: sub.toJSON(),
-          tournamentNavn: tournamentNavn,
-          cup2000Url: cup2000Url || '',
-          navn: SN || '',
-          klubb: SK || ''
-        })
-      }).then(function(r) {
-        return r.json().then(function(d) { return { ok: r.ok, d: d }; });
-      });
+      return sendAbonnement(sub, tournamentNavn, cup2000Url, info);
     }).then(function(res) {
       if (!res.ok || !res.d || !res.d.ok) throw new Error('push-feil');
       lagreVarslet(tournamentNavn, true);
@@ -1709,15 +1717,16 @@ function aktiverPushVarsel(tournamentNavn, cup2000Url, statusEl) {
 }
 
 // ── «Varsle meg» ──────────────────────────────────────────────────────────
-// Turneringer man har slått på push-varsel for, huskes i localStorage (sk_varsler: { navn: true }), så
+// Turneringer man har slått på push-varsel for, huskes i localStorage (sk_varsler: { navn: tidspunkt }), så
 // knappen ikke dukker opp igjen ved neste søk. Er abonnementet borte (varsler skrudd av i nettleseren),
-// vises knappen igjen.
+// vises knappen igjen. Abonnementet fornyes hos workeren ukentlig, så «Varsling på» alltid stemmer.
+var VARSEL_FORNY = 7 * 24 * 60 * 60 * 1000;
 function hentVarsler() {
   try { return JSON.parse(localStorage.getItem('sk_varsler') || '{}') || {}; } catch (e) { return {}; }
 }
 function lagreVarslet(navn, paa) {
   var v = hentVarsler();
-  if (paa) v[navn] = true; else delete v[navn];
+  if (paa) v[navn] = Date.now(); else delete v[navn];
   try { localStorage.setItem('sk_varsler', JSON.stringify(v)); } catch (e) {}
 }
 function varsletMerke() {
@@ -1727,8 +1736,9 @@ function varsletMerke() {
   return el;
 }
 
-function visVarsleKnapp(banner, tournamentNavn, cup2000Url) {
-  if (hentVarsler()[tournamentNavn]) {
+function visVarsleKnapp(banner, tournamentNavn, cup2000Url, info) {
+  var paaSiden = hentVarsler()[tournamentNavn];
+  if (paaSiden) {
     var merke = varsletMerke();
     banner.appendChild(merke);
     // Finnes abonnementet fortsatt? (null = fjernet; ingen service worker = kan ikke sjekke, la merket stå)
@@ -1736,10 +1746,16 @@ function visVarsleKnapp(banner, tournamentNavn, cup2000Url) {
       navigator.serviceWorker.getRegistration().then(function(reg) {
         return reg && reg.pushManager ? reg.pushManager.getSubscription() : undefined;
       }).then(function(sub) {
+        // «true» er fra før tidspunktet ble lagret; da kan abonnementet være utløpt hos workeren.
+        if (sub && (paaSiden === true || Date.now() - paaSiden > VARSEL_FORNY)) {
+          return sendAbonnement(sub, tournamentNavn, cup2000Url, info, true).then(function(res) {
+            if (res.ok && res.d && res.d.ok) lagreVarslet(tournamentNavn, true);
+          });
+        }
         if (sub !== null || !merke.parentNode) return;
         lagreVarslet(tournamentNavn, false);
         merke.remove();
-        visVarsleKnapp(banner, tournamentNavn, cup2000Url);
+        visVarsleKnapp(banner, tournamentNavn, cup2000Url, info);
       }).catch(function() {});
     }
     return;
@@ -1747,11 +1763,11 @@ function visVarsleKnapp(banner, tournamentNavn, cup2000Url) {
   var vBtn = document.createElement('button');
   vBtn.className = 'sk-varsle-mini';
   vBtn.textContent = 'Varsle meg når programmet er klart';
-  vBtn.onclick = function() { visVarsleSkjema(tournamentNavn, cup2000Url, banner); };
+  vBtn.onclick = function() { visVarsleSkjema(tournamentNavn, cup2000Url, banner, info); };
   banner.appendChild(vBtn);
 }
 
-function visVarsleSkjema(tournamentNavn, cup2000Url, container) {
+function visVarsleSkjema(tournamentNavn, cup2000Url, container, info) {
   // Bytt ut knappen med inline-skjema
   var form = document.createElement('div');
   form.className = 'sk-varsle-form';
@@ -1766,7 +1782,7 @@ function visVarsleSkjema(tournamentNavn, cup2000Url, container) {
       pushBtn.disabled = true;
       pushStatus.style.color = 'var(--tekst2)';
       pushStatus.textContent = 'Aktiverer...';
-      aktiverPushVarsel(tournamentNavn, cup2000Url, pushStatus).finally(function() {
+      aktiverPushVarsel(tournamentNavn, cup2000Url, pushStatus, info).finally(function() {
         pushBtn.disabled = false;
       });
     };

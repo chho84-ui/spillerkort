@@ -40,10 +40,16 @@ function json(data, status) {
 // hos cup2000 (f.eks. Vestlandsmesterskapet: U11/U13 for seg), så første treff er ikke nok.
 async function finnCup2000IderPaaNavn(tournamentNavn) {
   if (!tournamentNavn) return [];
-  const listHtml = await (await fetch('https://www.cup2000.dk/turnerings-system/Vis-turneringer/', {
-    headers: { 'User-Agent': 'Mozilla/5.0' }
-  })).text();
-  const normStr = s => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&amp;/g, '&').replace(/^[^:]+:\s*/, '').toLowerCase().replace(/[-\s]+/g, ' ').trim();
+  return cup2000IderFraListe(await hentCup2000Liste(), tournamentNavn);
+}
+
+async function hentCup2000Liste() {
+  return (await fetch('https://www.cup2000.dk/turnerings-system/Vis-turneringer/', { headers: { 'User-Agent': 'Mozilla/5.0' } })).text();
+}
+
+// Skråstrek regnes som mellomrom: portalen skriver «KM / Sotra Open», cup2000 kan skrive «KM/Sotra Open».
+function cup2000IderFraListe(listHtml, tournamentNavn) {
+  const normStr = s => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&amp;/g, '&').replace(/^[^:]+:\s*/, '').toLowerCase().replace(/[-\/\s]+/g, ' ').trim();
   const navnNorm = normStr(String(tournamentNavn));
   if (!navnNorm) return [];
   const ider = [];
@@ -55,26 +61,9 @@ async function finnCup2000IderPaaNavn(tournamentNavn) {
 }
 
 async function finnCup2000Id(body) {
-  let cup2000Id = null;
-  if (body.cup2000Url) {
-    const m = body.cup2000Url.match(/tournamentid=(\d+)/i);
-    if (m) cup2000Id = m[1];
-  }
-  if (!cup2000Id && body.tournamentNavn) {
-    const listHtml = await (await fetch('https://www.cup2000.dk/turnerings-system/Vis-turneringer/', {
-      headers: { 'User-Agent': 'Mozilla/5.0' }
-    })).text();
-    const normStr = s => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&amp;/g, '&').replace(/^[^:]+:\s*/, '').toLowerCase().replace(/[-\s]+/g, ' ').trim();
-    const navnNorm = normStr(body.tournamentNavn);
-    for (const m of listHtml.matchAll(/onclick="selectTournament\((\d+)\)"[^>]*>.*?<td>(\d+)<\/td><td>[^<]*<\/td><td>([^<]+)<\/td>/gs)) {
-      const rowName = normStr(m[3]);
-      if (rowName.includes(navnNorm) || navnNorm.includes(rowName.split(' ').slice(-3).join(' '))) {
-        cup2000Id = m[1];
-        break;
-      }
-    }
-  }
-  return cup2000Id;
+  const m = String(body.cup2000Url || '').match(/tournamentid=(\d+)/i);
+  if (m) return m[1];
+  return (await finnCup2000IderPaaNavn(body.tournamentNavn))[0] || null;
 }
 
 const CUP_BASE = 'https://www.cup2000.dk/Publisher/SearchTournamentsService.aspx';
@@ -1152,7 +1141,7 @@ async function handleRequest(request, env) {
   if (path === '/push/subscribe') {
     let body;
     try { body = await request.json(); } catch(e) { return json({error: 'Ugyldig JSON'}, 400); }
-    const { subscription, tournamentNavn, cup2000Url, navn, klubb } = body || {};
+    const { subscription, tournamentNavn, cup2000Url, navn, klubb, klasseId, sluttTid, fornyelse } = body || {};
 
     if (!subscription || typeof subscription.endpoint !== 'string') return json({error: 'Mangler abonnement'}, 400);
     if (subscription.endpoint.length > 1024) return json({error: 'Endpoint for langt'}, 400);
@@ -1164,9 +1153,14 @@ async function handleRequest(request, env) {
 
     const endpointHash = await sha256Hex(subscription.endpoint);
     const key = `push:${tournamentNavn}:${endpointHash.substring(0, 16)}`;
-    await env.VARSLER.put(key, JSON.stringify({
-      subscription, tournamentNavn, cup2000Url: cup2000Url || '', navn: navn || '', klubb: klubb || '', registrert: Date.now()
-    }), { expirationTtl: 60 * 60 * 24 * 30 });
+    // Appen fornyer abonnementet i bakgrunnen. Er varselet allerede sendt, skal det ikke komme på nytt.
+    const sendtKey = 'sendt:' + key.slice('push:'.length);
+    if (fornyelse && await env.VARSLER.get(sendtKey)) return json({ok: true, sendt: true});
+    if (!fornyelse) await env.VARSLER.delete(sendtKey);
+    await lagreAbonnement(env, key, {
+      subscription, tournamentNavn, cup2000Url: cup2000Url || '', navn: navn || '', klubb: klubb || '',
+      klasseId: String(klasseId || '').replace(/\D/g, ''), registrert: Date.now()
+    }, Number(sluttTid) || 0);
     return json({ok: true});
   }
 
@@ -1214,7 +1208,7 @@ async function sendPush(subscription, payloadObj, env) {
   };
   const message = {
     data: payloadObj,
-    options: { ttl: 60 * 60 * 24 }
+    options: { ttl: 60 * 60 * 24, urgency: 'high' }
   };
   try {
     const payload = await buildPushPayload(message, subscription, vapid);
@@ -1225,49 +1219,149 @@ async function sendPush(subscription, payloadObj, env) {
   }
 }
 
-async function cup2000HarKamper(tournamentNavn, cup2000Url) {
-  // Finn cup2000 tournamentId
-  const cup2000Id = await finnCup2000Id({ tournamentNavn, cup2000Url });
-  if (!cup2000Id) return false;
+// ── Varsling når programmet er klart (timejobb) ───────────────────────────
+// Gratisplanen tillater 50 eksterne kall per kjøring, og push-meldingene teller med. Budsjettet deles
+// derfor på turneringene, og rekkefølgen roterer per time, så alle blir sjekket selv om det er mange.
+const VARSEL_MAKS_KALL = 45;
+const DOGN = 24 * 60 * 60 * 1000;
 
-  const BASE = 'https://www.cup2000.dk/Publisher/SearchTournamentsService.aspx';
-  const navJson = await (await fetch(`${BASE}?tournamentid=${cup2000Id}&c=0`, { headers: { 'User-Agent': 'Mozilla/5.0' } })).json();
-  const navHtml = navJson.data || '';
-  // Sjekk om det finnes minst én klasse med tidssatte kamper (data.length >= 3)
-  for (const row of navHtml.matchAll(/<tr[^>]*><td>([^<]*)<\/td><td>(.*?)<\/td><\/tr>/gs)) {
-    const ag = row[1].replace(/&nbsp;/g, '').trim();
-    if (!ag || ag === 'Klasser') continue;
-    for (const lm of row[2].matchAll(/c=(\d+)&(?:amp;)?e=(\d+)"[^>]*>/g)) {
-      const d = await (await fetch(`${BASE}?tournamentid=${cup2000Id}&c=${lm[1]}&e=${lm[2]}`, { headers: { 'User-Agent': 'Mozilla/5.0' } })).json();
-      if (Array.isArray(d.data) && d.data.length >= 3) return true;
+class TomtBudsjett extends Error {}
+
+// Abonnementet varer til turneringen er over (ukjent sluttdato: 200 dager, så hele sesongen dekkes).
+async function lagreAbonnement(env, key, val, sluttTid) {
+  const naa = Date.now();
+  const dager = sluttTid ? Math.min(300, Math.max(1, Math.ceil((sluttTid - naa) / DOGN) + 2)) : 200;
+  await env.VARSLER.put(key, JSON.stringify({ ...val, utloper: naa + dager * DOGN }), { expirationTtl: dager * 24 * 60 * 60 });
+}
+
+// Finnes det en kamp med klokkeslett fra i går eller senere? Kampene ligger ulikt i pulje- og
+// sluttspillsvar, så det letes nedover i listene. Datokravet hindrer at fjorårets turnering med samme
+// navn, eller en trekning uten tider, utløser varselet.
+function harTidsattKamp(node, dybde = 0) {
+  if (!Array.isArray(node) || dybde > 6) return false;
+  if (typeof node[2] === 'string' && /\d{1,2}[:.]\d{2}/.test(node[2])) {
+    const m = node[2].match(/(\d{1,2})-(\d{1,2})-(\d{4})/);
+    return !m || Date.UTC(+m[3], +m[2] - 1, +m[1]) >= Date.now() - 2 * DOGN;
+  }
+  return node.some(x => harTidsattKamp(x, dybde + 1));
+}
+
+// hent(url) teller kall og kaster TomtBudsjett når andelen er brukt opp.
+async function cup2000HarProgram(id, hent, tur) {
+  const get = async q => JSON.parse(await hent(`${CUP_BASE}?tournamentid=${id}${q}`));
+  const lenker = html => [...String(html).matchAll(/c=(\d+)&(?:amp;)?e=(\d+)"/g)].map(m => m[1] + '&e=' + m[2]);
+
+  // c=0 gir klasselista som HTML, men fra Cloudflare svarer cup2000 ofte med én klasse om gangen
+  // (renderMethod 2, data er en liste). Da brukes nettsiden, og til slutt prøves c/e etter tur.
+  const nav = await get('&c=0');
+  let klasser = typeof nav.data === 'string' ? lenker(nav.data) : [];
+  if (!klasser.length) klasser = lenker(await hent(`https://www.cup2000.dk/turnerings-system/Vis-turneringer/?tournamentid=${id}`));
+  klasser = [...new Set(klasser)];
+  const ukjent = !klasser.length;
+  if (ukjent) for (let c = 0; c < 15; c++) for (let e = 0; e < 5; e++) klasser.push(c + '&e=' + e);
+
+  const sjekk = async ce => {
+    try {
+      const d = await get('&c=' + ce);
+      if (!Array.isArray(d.data)) return false;
+      if (typeof d.data[0] === 'string') return harTidsattKamp(d.data[2]);         // én pulje eller rent sluttspill
+      const puljer = d.data[0] && Array.isArray(d.data[0][3]) ? d.data[0][3] : [];  // flere puljer: se i den første
+      if (!puljer.length) return false;
+      const pd = await get(`&c=${ce}&p=0&g=${puljer[0][0]}`);
+      return Array.isArray(pd.data) && harTidsattKamp(pd.data[2]);
+    } catch (e) {
+      if (e instanceof TomtBudsjett) throw e;
+      return false;
     }
+  };
+  // Start på en ny klasse hver time, så alle klassene nås også når budsjettet ikke rekker til alle.
+  // Er klasselista ukjent, begynner annenhver time fra c=0, der klassene som regel ligger.
+  const start = ukjent && tur % 2 === 0 ? 0 : (tur * 10) % klasser.length;
+  const rekke = klasser.slice(start).concat(klasser.slice(0, start));
+  for (let i = 0; i < rekke.length; i += 4) {
+    const svar = await Promise.allSettled(rekke.slice(i, i + 4).map(sjekk));
+    if (svar.some(x => x.status === 'fulfilled' && x.value)) return true;
+    const avbrutt = svar.find(x => x.status === 'rejected');
+    if (avbrutt) throw avbrutt.reason;
   }
   return false;
 }
 
-async function handleScheduled(env) {
-  const pushList = await env.VARSLER.list({ prefix: 'push:' });
-  if (!pushList.keys.length) return;
+// Portalens cup2000-lenke for klassen, når navnet ikke gir treff hos cup2000.
+async function cup2000IderFraPortalen(klasseId, env) {
+  const r = await handleRequest(new Request('https://intern/api', { method: 'POST', body: JSON.stringify({
+    method: 'SearchRegistrationsByClass', fersk: true,
+    data: { tournamentclassid: Number(klasseId), clientselectfunction: 'SelectTournamentClass1' }
+  }) }), env);
+  const d = await r.json();
+  const html = String((d && d.d && d.d.Html) || '');
+  return [...new Set([...html.matchAll(/cup2000\.dk[^\s"']*?tournamentid=(\d+)/gi)].map(m => m[1]))].slice(0, 3);
+}
 
-  // Grupper per turnering, slik at cup2000HarKamper() kun kalles en gang per turnering
+async function handleScheduled(env, tidspunkt) {
+  const nokler = [];
+  let cursor;
+  do {
+    const side = await env.VARSLER.list({ prefix: 'push:', cursor });
+    nokler.push(...side.keys);
+    cursor = side.list_complete ? null : side.cursor;
+  } while (cursor);
+  if (!nokler.length) return;
+
+  // Grupper per turnering, så hver turnering bare sjekkes én gang
   const turneringer = {};
-  for (const key of pushList.keys) {
+  let forlenget = 0;
+  for (const key of nokler) {
     const val = await env.VARSLER.get(key.name, { type: 'json' });
     if (!val) continue;
-    const tn = val.tournamentNavn;
-    if (!turneringer[tn]) turneringer[tn] = { cup2000Url: val.cup2000Url, pushAbonnenter: [] };
-    if (!turneringer[tn].cup2000Url) turneringer[tn].cup2000Url = val.cup2000Url;
-    turneringer[tn].pushAbonnenter.push({ key: key.name, subscription: val.subscription });
+    // Abonnement fra før varigheten ble rettet utløp etter 30 dager – forleng dem.
+    if (!val.utloper && forlenget < 50) { forlenget++; await lagreAbonnement(env, key.name, val, 0); }
+    const t = turneringer[val.tournamentNavn] = turneringer[val.tournamentNavn] || { ider: [], klasseId: '', abonnenter: [] };
+    const m = String(val.cup2000Url || '').match(/tournamentid=(\d+)/i);
+    if (m && !t.ider.includes(m[1])) t.ider.push(m[1]);
+    t.klasseId = t.klasseId || val.klasseId || '';
+    t.abonnenter.push({ key: key.name, subscription: val.subscription });
   }
 
-  for (const [tournamentNavn, info] of Object.entries(turneringer)) {
-    const harKamper = await cup2000HarKamper(tournamentNavn, info.cup2000Url);
-    if (!harKamper) continue;
+  const tur = Math.floor((tidspunkt ?? Date.now()) / 3600000);
+  let igjen = VARSEL_MAKS_KALL;
+  igjen--;
+  const liste = await hentCup2000Liste().catch(e => { console.log('Varsling: cup2000-lista feilet: ' + e.message); return ''; });
 
-    const pushPayload = { title: 'Goodminton', body: `Kampprogrammet for ${tournamentNavn} er klart! \u{1F3F8}`, url: 'https://goodminton.no' };
-    for (const p of info.pushAbonnenter) {
-      const { ok, status } = await sendPush(p.subscription, pushPayload, env);
-      if (ok || status === 404 || status === 410) await env.VARSLER.delete(p.key);
+  const alle = Object.entries(turneringer);
+  const forst = tur % alle.length;
+  const rekke = alle.slice(forst).concat(alle.slice(0, forst));
+  for (let i = 0; i < rekke.length && igjen > 0; i++) {
+    const [tournamentNavn, info] = rekke[i];
+    // Én turnering som feiler skal aldri stoppe varslene for de andre.
+    try {
+      let andel = Math.max(6, Math.floor(igjen / (rekke.length - i)));
+      const hent = async url => {
+        if (andel <= 0 || igjen <= 0) throw new TomtBudsjett('budsjettet er brukt opp, fortsetter neste time');
+        andel--; igjen--;
+        return (await fetch(url, { headers: CUP_UA })).text();
+      };
+      const ider = [...new Set([...info.ider, ...cup2000IderFraListe(liste, tournamentNavn)])];
+      if (!ider.length && info.klasseId && igjen >= 2) {
+        igjen -= 2;
+        ider.push(...await cup2000IderFraPortalen(info.klasseId, env));
+      }
+      let klar = false;
+      // Passer flere cup2000-turneringer navnet, starter hver time på en ny, så den første ikke bruker opp andelen
+      for (let k = 0; k < ider.length && !klar; k++) klar = await cup2000HarProgram(ider[(tur + k) % ider.length], hent, tur);
+      if (!klar) { console.log(`Varsling: ${tournamentNavn}: ${ider.length ? 'ikke noe program ennå (' + ider.join(', ') + ')' : 'ikke funnet hos cup2000'}`); continue; }
+
+      const melding = { title: 'Goodminton', body: `Kampprogrammet for ${tournamentNavn} er klart! \u{1F3F8}`, url: 'https://goodminton.no' };
+      for (const p of info.abonnenter) {
+        if (igjen <= 0) break;   // resten får varselet neste time
+        igjen--;
+        const { ok, status } = await sendPush(p.subscription, melding, env);
+        console.log(`Varsling: ${tournamentNavn}: push ${ok ? 'sendt' : 'FEILET'} (${status})`);
+        if (ok) await env.VARSLER.put('sendt:' + p.key.slice('push:'.length), '1', { expirationTtl: 60 * 24 * 60 * 60 });
+        if (ok || status === 404 || status === 410) await env.VARSLER.delete(p.key);
+      }
+    } catch (e) {
+      console.log(`Varsling: ${tournamentNavn}: ${e.message}`);
     }
   }
 }
@@ -1277,6 +1371,6 @@ export default {
     return handleRequest(request, env);
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(handleScheduled(env));
+    ctx.waitUntil(handleScheduled(env, event.scheduledTime));
   }
 };

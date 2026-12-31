@@ -378,7 +378,7 @@ describe('Terminlista', () => {
 describe('Varsle meg', () => {
   const kortTekst = (page, tittel) => page.locator('.sk-tur-kort', { hasText: tittel }).textContent();
 
-  it('når varsling slås på, forsvinner knappen og skjemaet – og det huskes ved neste søk', () => kampdag('2026-11-21T10:00:00', async ({ page }) => {
+  it('når varsling slås på, forsvinner knappen og skjemaet – og det huskes ved neste søk', () => kampdag('2026-11-21T10:00:00', async ({ page, kall }) => {
     const kort = page.locator('.sk-tur-kort', { hasText: 'Nyttårscup 2027' });
     // Nettleserens push-oppsett erstattes med stubber (testsiden har ingen service worker);
     // /push/subscribe svarer den falske workeren på.
@@ -395,7 +395,11 @@ describe('Varsle meg', () => {
     await kort.locator('.sk-varslet').waitFor();
     assert.equal(await kort.locator('.sk-varsle-mini, .sk-varsle-form, .sk-varsle-send').count(), 0, 'knapp og skjema er borte');
     assert.match(await kortTekst(page, 'Nyttårscup 2027'), /Varsling på/);
-    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('sk_varsler'))), { 'Oslo: Nyttårscup 2027': true });
+    const lagret = await page.evaluate(() => JSON.parse(localStorage.getItem('sk_varsler')));
+    assert.deepEqual(Object.keys(lagret), ['Oslo: Nyttårscup 2027']);
+    const abo = kall.find((k) => k.sti === '/push/subscribe').body;
+    assert.equal(abo.klasseId, '5601', 'workeren trenger klassen for å finne cup2000-lenken hos portalen');
+    assert.equal(new Date(abo.sluttTid).toISOString().slice(0, 7), '2027-01', 'abonnementet skal vare til turneringen er over');
     // Nytt søk: knappen kommer ikke tilbake
     await sok(page, SPILLER.navn, SPILLER.klubb);
     assert.match(await kortTekst(page, 'Nyttårscup 2027'), /Varsling på/);
@@ -435,5 +439,55 @@ describe('Treg portal', () => {
       slipp();
       await app.lukk();
     }
+  });
+});
+
+describe('Fornying av varsel', () => {
+  const NAVN = 'Oslo: Nyttårscup 2027', naa = '2026-11-21T10:00:00';
+  // Åpner appen med varsling på, og et push-abonnement som finnes (eller er fjernet: null) i nettleseren.
+  async function medVarsel(lagret, abonnement, fn) {
+    const app = await aapneApp({ naa, worker: lagWorker(naa), lokal: { sk_varsler: JSON.stringify({ [NAVN]: lagret }) } });
+    try {
+      await app.page.evaluate((finnes) => {
+        const sub = finnes ? { toJSON: () => ({ endpoint: 'https://push.test/x' }) } : null;
+        Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
+          getRegistration: () => Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(sub) } }) } });
+      }, abonnement);
+      await sok(app.page, SPILLER.navn, SPILLER.klubb);
+      await fn(app, app.kall.filter((k) => k.sti === '/push/subscribe'));
+      assert.deepEqual(app.feil, []);
+    } finally { await app.lukk(); }
+  }
+
+  it('varsling fra før tidspunktet ble lagret, registreres på nytt hos workeren', () => medVarsel(true, true, async ({ page }, sendt) => {
+    assert.equal(sendt.length, 1);
+    assert.equal(sendt[0].body.tournamentNavn, NAVN);
+    assert.equal(sendt[0].body.fornyelse, true);
+    assert.equal(typeof (await page.evaluate(() => hentVarsler()))[NAVN], 'number');
+  }));
+
+  it('nylig fornyet varsling sendes ikke på nytt', () => medVarsel(new Date(naa).getTime() - 86400000, true, (app, sendt) => {
+    assert.equal(sendt.length, 0);
+  }));
+
+  it('er abonnementet fjernet i nettleseren, kommer knappen tilbake', () => medVarsel(true, false, async ({ page }, sendt) => {
+    assert.equal(sendt.length, 0);
+    assert.equal(await page.locator('.sk-tur-kort', { hasText: 'Nyttårscup 2027' }).locator('.sk-varsle-mini').count(), 1);
+  }));
+});
+
+describe('Årsskiftet', () => {
+  it('kamper i januar får riktig ukedag når man ser på dem i desember', async () => {
+    const naa = '2026-12-31T14:00:00';
+    const vanlig = lagWorker(naa);
+    const kamp = (tid, bane) => ({ tid, bane, disc: 'DS', ageGroup: 'U15 A', mot: 'Ida Motstander', motKlubb: 'Fana', motSpillere: [{ navn: 'Ida Motstander', klubb: 'Fana' }], res: '', vant: null });
+    const worker = (sti, body) => (sti === '/cup2000' && body.tournamentNavn === 'Oslo: Nyttårscup 2027'
+      ? { kamper: [kamp('09-01 09:00', '7'), kamp('10-01 10:15', '236')], grupper: [] } : vanlig(sti, body));
+    const app = await aapneApp({ naa, worker });
+    try {
+      await sok(app.page, SPILLER.navn, SPILLER.klubb);
+      const dager = await app.page.$$eval('.sk-dag-sep[data-dato$="-01"]', (els) => els.map((e) => e.textContent.trim()));
+      assert.deepEqual(dager, ['lør 9. jan', 'søn 10. jan']);
+    } finally { await app.lukk(); }
   });
 });
