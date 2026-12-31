@@ -463,7 +463,7 @@ describe('Fornying av varsel', () => {
     assert.equal(sendt.length, 1);
     assert.equal(sendt[0].body.tournamentNavn, NAVN);
     assert.equal(sendt[0].body.fornyelse, true);
-    assert.equal(typeof (await page.evaluate(() => hentVarsler()))[NAVN], 'number');
+    assert.ok((await page.evaluate(() => hentVarsler()))[NAVN].tid > 0);
   }));
 
   it('nylig fornyet varsling sendes ikke på nytt', () => medVarsel(new Date(naa).getTime() - 86400000, true, (app, sendt) => {
@@ -490,4 +490,51 @@ describe('Årsskiftet', () => {
       assert.deepEqual(dager, ['lør 9. jan', 'søn 10. jan']);
     } finally { await app.lukk(); }
   });
+});
+
+describe('Varsler: oppstart og testvarsel', () => {
+  const naa = '2026-11-21T10:00:00', NAVN = 'Oslo: Nyttårscup 2027';
+  const bruker = { uid: 'u1', displayName: 'Kari Forelder', email: 'kari@example.com', photoURL: '' };
+  const stub = (page) => page.evaluate(() => {
+    const sub = { toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/x' }) };
+    window.Notification = { requestPermission: () => Promise.resolve('granted') };
+    window.PushManager = function () {};
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
+      ready: Promise.resolve({ pushManager: { subscribe: () => Promise.resolve(sub) } }),
+      getRegistration: () => Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(sub) } }) } });
+  });
+
+  it('ved oppstart fornyes gamle abonnement uten at spilleren søkes opp, og ferdige turneringer ryddes', async () => {
+    const app = await aapneApp({ naa, worker: lagWorker(naa), lokal: { sk_varsler: JSON.stringify({ [NAVN]: true, 'X: Gammel': { tid: 1, sluttTid: 1000 } }) } });
+    try {
+      await stub(app.page);
+      await app.page.evaluate(() => fornyVarsler());
+      const sendt = app.kall.filter((k) => k.sti === '/push/subscribe').map((k) => [k.body.tournamentNavn, k.body.fornyelse]);
+      assert.deepEqual(sendt, [[NAVN, true]]);
+      assert.deepEqual(Object.keys(await app.page.evaluate(() => hentVarsler())), [NAVN]);
+      await app.page.evaluate(() => fornyVarsler());
+      assert.equal(app.kall.filter((k) => k.sti === '/push/subscribe').length, 1, 'ikke på nytt samme uke');
+    } finally { await app.lukk(); }
+  });
+
+  for (const [navn, push, forventet] of [
+    ['sendt', { ok: true, status: 201 }, /Testvarsel sendt/],
+    ['avvist av push-tjenesten', { ok: false, status: 403 }, /ble ikke sendt \(kode 403\)/]]) {
+    it('Profil viser status per turnering, og testvarsel ' + navn, async () => {
+      const vanlig = lagWorker(naa);
+      const worker = (sti, body) => (sti === '/push/sjekk' ? { turneringer: { [NAVN]: { status: 'venter', siste: 'ikke-klart' } }, ...(body.test ? { push } : {}) } : vanlig(sti, body));
+      const app = await aapneApp({ naa, worker, bruker, lokal: { sk_varsler: JSON.stringify({ [NAVN]: { tid: new Date(naa).getTime() } }) } });
+      try {
+        await app.page.waitForFunction(() => !!currentUser);
+        await stub(app.page);
+        await app.page.click('#bunnmeny [data-meny="profil"]');
+        await app.page.getByText('Venter på programmet').waitFor();
+        assert.match(await app.page.textContent('.sk-varsler-liste'), /^Nyttårscup 2027/);
+        await app.page.getByRole('button', { name: 'Send testvarsel til denne enheten' }).click();
+        await app.page.waitForFunction(() => !/Sender|^$/.test(document.querySelector('.sk-varsler-svar').textContent));
+        assert.match(await app.page.textContent('.sk-varsler-svar'), forventet);
+        assert.deepEqual(app.feil, []);
+      } finally { await app.lukk(); }
+    });
+  }
 });

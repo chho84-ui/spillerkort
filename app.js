@@ -272,9 +272,13 @@ function visProfil() {
     + '</div>'
     + '<button class="sk-profil-rad" onclick="visFavoritter()"><span>Favoritter og historikk</span><span aria-hidden="true">→</span></button>'
     + '<button class="sk-profil-rad" onclick="menyTerminliste()"><span>Terminliste</span><span aria-hidden="true">→</span></button>'
+    + '<div class="sk-varsler"><div class="sk-live-seksjon">Varsler</div><div class="sk-varsler-liste"></div>'
+    + '<button class="sk-profil-rad sk-varsler-test" onclick="visVarselStatus(this.parentNode, true)"><span>Send testvarsel til denne enheten</span></button>'
+    + '<div class="sk-varsler-svar" role="status"></div></div>'
     + '<button class="sk-profil-rad sk-profil-ut" onclick="loggUt()"><span>Logg ut</span></button>'
     + '</div>';
   document.body.appendChild(overlay);
+  visVarselStatus(overlay.querySelector('.sk-varsler'));
 }
 
 if (typeof MutationObserver !== 'undefined') {
@@ -1682,22 +1686,34 @@ function sendAbonnement(sub, tournamentNavn, cup2000Url, info, fornyelse) {
   });
 }
 
+function opprettAbonnement() {
+  return navigator.serviceWorker.ready.then(function(reg) {
+    return reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+    });
+  });
+}
+
+// Abonnementet som alt finnes i nettleseren: null = fjernet, undefined = kan ikke sjekkes.
+function hentAbonnement() {
+  if (!('serviceWorker' in navigator) || !navigator.serviceWorker.getRegistration) return Promise.resolve(undefined);
+  return navigator.serviceWorker.getRegistration().then(function(reg) {
+    return reg && reg.pushManager ? reg.pushManager.getSubscription() : undefined;
+  });
+}
+
 function aktiverPushVarsel(tournamentNavn, cup2000Url, statusEl, info) {
   return Notification.requestPermission().then(function(perm) {
     if (perm !== 'granted') {
       statusEl.textContent = 'Varsler er blokkert i nettleseren';
       return;
     }
-    return navigator.serviceWorker.ready.then(function(reg) {
-      return reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
-      });
-    }).then(function(sub) {
+    return opprettAbonnement().then(function(sub) {
       return sendAbonnement(sub, tournamentNavn, cup2000Url, info);
     }).then(function(res) {
       if (!res.ok || !res.d || !res.d.ok) throw new Error('push-feil');
-      lagreVarslet(tournamentNavn, true);
+      lagreVarslet(tournamentNavn, true, info, cup2000Url);
       // Skjemaet og knappen forsvinner; igjen står bare bekreftelsen.
       var form = statusEl.closest('.sk-varsle-form');
       var plass = form ? form.parentNode : null;
@@ -1717,18 +1733,81 @@ function aktiverPushVarsel(tournamentNavn, cup2000Url, statusEl, info) {
 }
 
 // ── «Varsle meg» ──────────────────────────────────────────────────────────
-// Turneringer man har slått på push-varsel for, huskes i localStorage (sk_varsler: { navn: tidspunkt }), så
+// Turneringer man har slått på push-varsel for, huskes i localStorage (sk_varsler: { navn: { tid, klasseId, sluttTid, cup2000Url } }), så
 // knappen ikke dukker opp igjen ved neste søk. Er abonnementet borte (varsler skrudd av i nettleseren),
 // vises knappen igjen. Abonnementet fornyes hos workeren ukentlig, så «Varsling på» alltid stemmer.
 var VARSEL_FORNY = 7 * 24 * 60 * 60 * 1000;
 function hentVarsler() {
   try { return JSON.parse(localStorage.getItem('sk_varsler') || '{}') || {}; } catch (e) { return {}; }
 }
-function lagreVarslet(navn, paa) {
+function lagreVarslet(navn, paa, info, cup2000Url) {
   var v = hentVarsler();
-  if (paa) v[navn] = Date.now(); else delete v[navn];
+  info = info || {};
+  if (paa) v[navn] = { tid: Date.now(), klasseId: info.klasseId || '', sluttTid: info.sluttTid || 0, cup2000Url: cup2000Url || '' };
+  else delete v[navn];
   try { localStorage.setItem('sk_varsler', JSON.stringify(v)); } catch (e) {}
 }
+// Når abonnementet sist ble registrert hos workeren (true og rene tall er eldre lagringsformater).
+function varselTid(v) { return v && typeof v === 'object' ? v.tid || 0 : typeof v === 'number' ? v : 0; }
+
+// Ved oppstart: registrer abonnementene på nytt når det er en uke siden sist, uten at spilleren må søkes opp.
+function fornyVarsler() {
+  var v = hentVarsler();
+  var navn = Object.keys(v).filter(function(n) {
+    if (v[n] && v[n].sluttTid && v[n].sluttTid < Date.now() - 2 * 24 * 60 * 60 * 1000) { lagreVarslet(n, false); return false; }
+    return Date.now() - varselTid(v[n]) > VARSEL_FORNY;
+  });
+  if (!navn.length) return Promise.resolve();
+  return hentAbonnement().then(function(sub) {
+    if (!sub) return;
+    return Promise.all(navn.map(function(n) {
+      var info = typeof v[n] === 'object' ? v[n] : {};
+      return sendAbonnement(sub, n, info.cup2000Url, info, true).then(function(res) {
+        if (res.ok && res.d && res.d.ok) lagreVarslet(n, true, info, info.cup2000Url);
+      });
+    }));
+  }).catch(function() {});
+}
+
+// «Varsler» i Profil: hva som er slått på på denne enheten, og et testvarsel.
+function visVarselStatus(boks, test) {
+  var navn = Object.keys(hentVarsler());
+  var liste = boks.querySelector('.sk-varsler-liste'), svar = boks.querySelector('.sk-varsler-svar'), knapp = boks.querySelector('button');
+  var TEKST = { 'ikke-klart': 'Venter på programmet', 'ikke-funnet': 'Venter på programmet', feilet: 'Kunne ikke sjekkes sist, prøves igjen' };
+  function tegn(status) {
+    liste.innerHTML = navn.length ? navn.map(function(n) {
+      var s = (status || {})[n] || {};
+      var t = !status ? '' : s.status === 'sendt' ? 'Varsel sendt' : s.status === 'mangler' ? 'Ikke registrert – slå på varsling på nytt'
+        : /^avvist/.test(s.siste || '') ? 'Varselet ble avvist (' + s.siste.replace('avvist ', '') + ')' : TEKST[s.siste] || 'Venter på programmet';
+      return '<div class="sk-varsler-rad"><span>' + esc(n.replace(/^[^:]+:\s*/, '')) + '</span><span>' + esc(t) + '</span></div>';
+    }).join('') : '<div class="sk-varsler-rad"><span>Ingen turneringer med varsling på denne enheten.</span></div>';
+  }
+  tegn(null);
+  if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
+    if (test) svar.textContent = 'Nettleseren din støtter ikke push-varsler.';
+    return Promise.resolve();
+  }
+  if (test) { knapp.disabled = true; svar.textContent = 'Sender...'; }
+  var abo = !test ? hentAbonnement() : Notification.requestPermission().then(function(p) {
+    if (p !== 'granted') throw new Error('blokkert');
+    return opprettAbonnement();
+  });
+  return abo.then(function(sub) {
+    if (!sub) return;
+    return fetch(PROXY + '/push/sjekk', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subscription: sub.toJSON(), turneringer: navn, test: !!test }) })
+      .then(function(r) { return r.json(); }).then(function(d) {
+        if (d.turneringer) tegn(d.turneringer);
+        if (!test) return;
+        var p = d.push || {};
+        svar.textContent = p.ok ? 'Testvarsel sendt. Kommer det ikke innen et minutt, er varsler trolig slått av for goodminton.no i telefonens innstillinger.'
+          : 'Testvarselet ble ikke sendt (kode ' + (p.status || p.feil || d.error || 'ukjent') + ').';
+      });
+  }).catch(function(e) {
+    if (test) svar.textContent = e && (e.message === 'blokkert' || e.name === 'NotAllowedError') ? 'Varsler er blokkert for goodminton.no. Slå dem på i nettleserens innstillinger.' : 'Kunne ikke sende testvarsel.';
+  }).then(function() { knapp.disabled = false; });
+}
+
 function varsletMerke() {
   var el = document.createElement('div');
   el.className = 'sk-varslet';
@@ -1742,22 +1821,17 @@ function visVarsleKnapp(banner, tournamentNavn, cup2000Url, info) {
     var merke = varsletMerke();
     banner.appendChild(merke);
     // Finnes abonnementet fortsatt? (null = fjernet; ingen service worker = kan ikke sjekke, la merket stå)
-    if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistration) {
-      navigator.serviceWorker.getRegistration().then(function(reg) {
-        return reg && reg.pushManager ? reg.pushManager.getSubscription() : undefined;
-      }).then(function(sub) {
-        // «true» er fra før tidspunktet ble lagret; da kan abonnementet være utløpt hos workeren.
-        if (sub && (paaSiden === true || Date.now() - paaSiden > VARSEL_FORNY)) {
-          return sendAbonnement(sub, tournamentNavn, cup2000Url, info, true).then(function(res) {
-            if (res.ok && res.d && res.d.ok) lagreVarslet(tournamentNavn, true);
-          });
-        }
-        if (sub !== null || !merke.parentNode) return;
-        lagreVarslet(tournamentNavn, false);
-        merke.remove();
-        visVarsleKnapp(banner, tournamentNavn, cup2000Url, info);
-      }).catch(function() {});
-    }
+    hentAbonnement().then(function(sub) {
+      if (sub && Date.now() - varselTid(paaSiden) > VARSEL_FORNY) {
+        return sendAbonnement(sub, tournamentNavn, cup2000Url, info, true).then(function(res) {
+          if (res.ok && res.d && res.d.ok) lagreVarslet(tournamentNavn, true, info, cup2000Url);
+        });
+      }
+      if (sub !== null || !merke.parentNode) return;
+      lagreVarslet(tournamentNavn, false);
+      merke.remove();
+      visVarsleKnapp(banner, tournamentNavn, cup2000Url, info);
+    }).catch(function() {});
     return;
   }
   var vBtn = document.createElement('button');
@@ -3383,6 +3457,7 @@ window.onload = function() {
   laster();
   visHurtigvalg();
   sjekkInstallerHjelp();
+  fornyVarsler();
   var n = document.getElementById('f-navn').value;
   if (n) hent();
 };
